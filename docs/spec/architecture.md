@@ -1,0 +1,161 @@
+# Target design: architecture
+
+Layers, components, tasks, events, resource budgets, repository layout.
+
+## Principles
+1. **Functional core, thin shell.** Logic lives in `core/` (no ESP-IDF, no
+   FreeRTOS, no `<Arduino.h>`) and runs on the host under Unity. Glue wraps it.
+2. **Ports, not globals.** Cores see the world through small abstract
+   interfaces (`IClock`, `IUart`, `IStore`, `II2c`, `ICrypto`, `IRandom`,
+   `ITransport`, ...). Glue implements them with IDF. Tests implement fakes.
+   `IClock` is shared (`app_events`); every other port lives in the component
+   that consumes it (`include/e4m/<name>/ports.hpp`).
+3. **Components talk only through events** (`app_events`) and read-only
+   snapshots. No component includes another component's glue.
+4. **Actors for stateful things.** A stateful component owns its state in one
+   task (or one event-handler context). Others send it commands, never touch
+   its state.
+5. **No blocking in handlers.** Event handlers return in < 1 ms. Anything
+   slower is posted to the owning actor.
+6. **Bounded memory.** Fixed-capacity buffers in hot paths (UART decode, event
+   payloads). Heap allocation only on request/publish paths with bounded size.
+7. **One owner per concern** (settings, state snapshot, log ring, LED).
+
+## Repository layout
+```
+platformio.ini            envs: atoms3, atoms3-nobsec, atoms3-env4, native
+partitions.csv            nvs, otadata, ota_0 3M, ota_1 3M (docs/flash-layout.md)
+sdkconfig.defaults        IDF options (rollback on, size opt, log level, ...)
+main/                     app_main: build objects, inject ports, start
+components/<name>/
+    core/                 PURE C++ (namespace e4m::<name>), host-testable
+    include/e4m/<name>/   public headers
+    src/                  IDF glue (CMake component sources)
+    CMakeLists.txt
+test/<name>/test_*.cpp    Unity suites (native env)
+test/fakes/               shared fakes (clock, uart, store, i2c, crypto)
+web/                      SPA sources + i18n tables (see i18n-ui.md)
+tools/                    build_web.py, check.sh, device_smoke.py
+docs/                     documentation (this folder)
+```
+Cores must build for both targets from the same files. Phase 3 proves and
+documents the mechanism in `docs/spec/testing.md`.
+
+## Components
+| Component | `core/` (pure) | Glue |
+|---|---|---|
+| `board` | pin map, capability constants | - |
+| `app_events` | event ids + POD payloads | `esp_event` loop wrapper |
+| `cn105` | frame builder, stream decoder, checksum, value maps | - |
+| `hvac` | connect/poll/command state machine, validation | UART actor, `esp_timer` |
+| `units` | C/F conversion, clamping | - |
+| `settings` | schema, defaults, validation, (de)serialise | NVS `IStore` |
+| `auth` | password hash/verify, session table, CSRF rule, lockout | mbedtls `ICrypto`, `esp_random` |
+| `api` | routes: request -> response as pure functions | `esp_http_server`, SSE, static assets |
+| `mqtt_bridge` | topics, payload codec, HA discovery builder | `esp-mqtt` |
+| `net` | STA/AP state machine, backoff, setup window | Wi-Fi, DNS captive, mDNS, scan |
+| `sensors` | `IEnvSensor`, compensation math, sample scheduling | I2C driver, BME688/BSEC2 |
+| `logbus` | ring buffer, redaction, level filter | `esp_log` hook, SSE sink |
+| `ui_button` | debounce + long-press detector | GPIO ISR, `esp_timer` |
+| `status_led` | state -> colour/pattern | `led_strip` (RMT) |
+| `ota` | image header/size checks, rollback policy | `esp_ota_ops`, upload stream |
+| `system` | reboot/factory-reset coordination, uptime | `esp_system`, NVS erase |
+
+Dependency rule: `X/core` may depend on `app_events` headers and `units`;
+glue may depend on its own `core` plus `settings`/`app_events`. No cycles.
+
+## Runtime model
+- Dedicated **app event loop** (own task, prio 5, 4 KB) separate from the
+  system loop used by Wi-Fi/IP. Handlers must not block.
+- Tasks (priorities relative; final numbers live in `components/board/include/e4m/rtos.hpp`):
+  | Task | Why | Notes |
+  |---|---|---|
+  | `hvac` | UART event queue + command queue + timer ticks | actor, highest app prio, pinned to core 1 |
+  | `sensors` | I2C sampling, BSEC2 call schedule | sleeps until next due time |
+  | `app_evt` | app event loop | |
+  | `httpd`, `mqtt`, Wi-Fi/lwIP | IDF-owned | tune stack sizes only |
+  | LED / button | `esp_timer` callbacks, no dedicated task unless RMT needs one | |
+- Time: monotonic 64-bit `esp_timer_get_time()` behind `IClock`. No 32-bit
+  `millis()` comparisons (wraparound class of bugs).
+- Everything periodic uses `esp_timer`, not loops.
+
+## Lock order and boot safety
+- **Lock order: api -> settings -> system -> logbus.** A task holding one of
+  them may only take locks further right. REST handlers hold the api mutex,
+  then the settings lock, then call `system::request_*` (coordinator lock).
+  The coordinator lock guards its own state only: the erase (which takes the
+  settings lock) and the restart run with it released (`SysCoordinator::
+  run_due`, tested with a lock-rank checker in `test_system/test_lock_order`).
+- **Boot-loop breaker** (`system/boot_guard`): a counter in RTC_NOINIT memory
+  (magic + build id + count + check word) counts every boot as unproven until
+  `BootDone` plus 30 s without a reset. Three unproven boots in a row start
+  **safe mode**: logbus, bus, settings (defaults, changes in RAM only, NVS
+  never written; only the admin record is read, so the setup stays closed),
+  net, api, ota, system, ui_button, status_led; NOT hvac, sensors,
+  mqtt_bridge. Nothing halts in safe mode. It ends with a power cycle (RTC
+  memory is lost), a new image (OTA changes the build id) or a planned
+  restart (factory reset, reboot request). Optional components (sensors,
+  mqtt_bridge, status_led, ui_button) never halt a normal boot either.
+- **Factory reset** erases up to 3 times (200 ms apart), then once deep
+  (`nvs_flash_deinit`, `nvs_flash_erase`, `nvs_flash_init`); only a success
+  reboots. If all fail the device keeps running, posts
+  `SYS_FACTORY_RESET_FAILED` (LED: latched Error) and accepts a new request.
+- Constants: bus queue 64, subscriber slots 32 (>= 4 free, `check.sh` guard
+  counting `bus::subscribe(` sites), critical post wait 100 ms, safe mode
+  after 3 failed boots, stable window 30 s, reboot minimum delay 500 ms.
+
+## State sharing
+- Owner publishes typed events on change.
+- `Snapshot` (mutex-protected plain struct copy) holds the latest HVAC
+  settings/status, env reading, net info, sys info. REST `GET /api/state` and
+  new SSE/MQTT subscribers read it. Writers: the owners only.
+
+## Logging
+`esp_log` is hooked into `logbus`. Rules: never log secrets (passwords, PSK,
+tokens, hash material); redaction filter is a second line of defence, not the
+first. Levels default INFO; DEBUG selectable at runtime. Log text is English
+only and not translated.
+
+## Budgets (checked by `tools/check.sh`)
+| Metric | Budget |
+|---|---|
+| App image (every env) | leaves >= 10 % of the smallest OTA slot free (`partitions.csv`, `tools/size_report.py`) |
+| Free internal heap 60 s after boot, Wi-Fi + MQTT + 1 SSE client | >= 150 KB (AP-only, no clients, measured: 166 KB, `toolchain.md`) |
+| Largest free block | >= 60 KB |
+| Min-ever free heap under load (MQTT + 3 SSE clients + REST every 2 s), measured on the board | >= 125 KB (measured 129.6 KB; idle 154 KB; largest block 98-114 KB) |
+| Bus subscriber slots free at boot | >= 4 of 32 (worst case = pending-verify image) |
+| Event handler latency | < 1 ms (assert in debug builds) |
+
+## Coding rules
+- Namespace `e4m::<component>`; files `snake_case.{hpp,cpp}`; no `using namespace` in headers.
+- `-Wall -Wextra -Werror` on our code; clang-tidy clean where practical.
+- Prefer `std::array`, `std::string_view`, `std::optional`, `enum class`;
+  avoid `std::string` in hot paths; no `new`/`delete` in cores except behind
+  an explicit allocator-free container.
+- Comments: at most 3 lines per block, 80 columns, only for non-obvious
+  relations. Do not narrate the obvious.
+- Public headers documented by types and names first; comment only intent.
+
+## Platform and product
+Future firmwares (fresh-air exchanger, purifier and humidifier controllers
+built on custom ESP32 boards) must be able to reuse the generic parts. Keep
+the split explicit from day one; do NOT build a second firmware now.
+
+| Layer | Components | Rule |
+|---|---|---|
+| Platform (generic) | `app_events` (core), `settings` (engine), `auth`, `api` (router/SSE engine), `mqtt_bridge` (client, availability, discovery engine), `net`, `logbus`, `ota`, `system`, `ui_button`, `status_led`, web build tool | No HVAC or sensor knowledge. No product headers. |
+| Product (this firmware) | `cn105`, `hvac`, `sensors`, product settings groups, product routes, product MQTT topics, product discovery entities, SPA views | May depend on platform; never the reverse. |
+
+Seams (small registries, pure, unit-tested; the platform calls them, the
+product fills them in `main/`):
+- **Settings groups**: product registers `{name, schema, defaults, validator}`.
+- **API routes**: product registers `{method, path, auth class, handler}`.
+- **State sections**: product registers snapshot sections (`hvac`, `env`) that
+  `GET /api/state` and SSE include.
+- **MQTT topics + discovery entities**: product registers publishers,
+  subscribers and HA entity descriptors.
+- **Event ids**: the platform owns `SYS`/`NET`/`MQTT`/`UI`; each product owns
+  its own bases (`HVAC`, `CMD`, `SENSOR`).
+Directory hint: `components/` (all), with platform vs product recorded in
+each component's `README` line 1 and enforced by a dependency check in
+`tools/check.sh` (platform components must not include product headers).

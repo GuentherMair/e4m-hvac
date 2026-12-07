@@ -1,0 +1,10 @@
+{
+  "name": "e4m_status_led",
+  "version": "0.1.0",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": "core",
+    "includeDir": "include"
+  }
+}

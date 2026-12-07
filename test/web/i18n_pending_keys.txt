@@ -1,0 +1,4 @@
+# Keys in en.json that the other languages do not have yet, one per line.
+# Only these may be missing in test_build.CheckI18n; every other problem fails.
+# The translation step adds the keys to web/i18n/<lang>.json and removes them
+# here (a key that no language lacks any more fails the test).

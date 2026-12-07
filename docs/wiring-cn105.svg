@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 520" width="880" height="520" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328">
+  <rect width="880" height="520" fill="#ffffff"/>
+
+  <!-- Atom S3 Lite, Grove port A -->
+  <rect x="20" y="40" width="230" height="265" rx="12" fill="#eef1f5" stroke="#1f2328" stroke-width="2"/>
+  <text x="135" y="70" text-anchor="middle" font-weight="bold" font-size="16">M5Stack Atom S3 Lite</text>
+  <text x="135" y="92" text-anchor="middle" font-size="13" fill="#57606a">Grove port A (HY2.0-4P)</text>
+  <text x="232" y="145" text-anchor="end">GPIO1 · TX</text>
+  <text x="232" y="190" text-anchor="end">GPIO2 · RX (pull-up)</text>
+  <text x="232" y="235" text-anchor="end">5V (power in)</text>
+  <text x="232" y="280" text-anchor="end">GND</text>
+
+  <!-- CN105 -->
+  <rect x="630" y="40" width="230" height="310" rx="12" fill="#eef1f5" stroke="#1f2328" stroke-width="2"/>
+  <text x="745" y="70" text-anchor="middle" font-weight="bold" font-size="16">CN105 (heat pump)</text>
+  <text x="745" y="92" text-anchor="middle" font-size="13" fill="#57606a">JST PAP-05V-S housing</text>
+  <text x="648" y="145">Pin 5 · RX</text>
+  <text x="648" y="190">Pin 4 · TX</text>
+  <text x="648" y="235">Pin 3 · 5V</text>
+  <text x="648" y="280">Pin 2 · GND</text>
+  <text x="648" y="325" fill="#8c959f">Pin 1 · 12V, not used</text>
+
+  <!-- Cable -->
+  <text x="440" y="104" text-anchor="middle" font-weight="bold">Seeed Grove cable, cut in half</text>
+  <text x="262" y="124" font-size="12" fill="#57606a">Grove plug</text>
+  <text x="618" y="124" text-anchor="end" font-size="12" fill="#57606a">SPHD-002T-P0.5 contacts</text>
+
+  <g stroke-linecap="round">
+    <line x1="250" y1="140" x2="630" y2="140" stroke="#1f2328" stroke-width="10"/>
+    <line x1="250" y1="140" x2="630" y2="140" stroke="#f5c400" stroke-width="6"/>
+    <line x1="250" y1="185" x2="630" y2="185" stroke="#1f2328" stroke-width="10"/>
+    <line x1="250" y1="185" x2="630" y2="185" stroke="#ffffff" stroke-width="6"/>
+    <line x1="250" y1="230" x2="630" y2="230" stroke="#1f2328" stroke-width="10"/>
+    <line x1="250" y1="230" x2="630" y2="230" stroke="#d62828" stroke-width="6"/>
+    <line x1="250" y1="275" x2="630" y2="275" stroke="#1f2328" stroke-width="10"/>
+  </g>
+  <g fill="#1f2328">
+    <circle cx="250" cy="140" r="7"/><circle cx="250" cy="185" r="7"/>
+    <circle cx="250" cy="230" r="7"/><circle cx="250" cy="275" r="7"/>
+    <circle cx="630" cy="140" r="7"/><circle cx="630" cy="185" r="7"/>
+    <circle cx="630" cy="230" r="7"/><circle cx="630" cy="275" r="7"/>
+  </g>
+  <circle cx="630" cy="320" r="7" fill="#ffffff" stroke="#8c959f" stroke-width="2"/>
+
+  <g font-size="12" fill="#57606a" text-anchor="middle">
+    <text x="440" y="159">yellow · data to the heat pump →</text>
+    <text x="440" y="204">white · ← data from the heat pump</text>
+    <text x="440" y="249">red · ← 5 V supply</text>
+    <text x="440" y="294">black · ground</text>
+  </g>
+
+  <!-- Notes -->
+  <g font-size="13">
+    <text x="20" y="392">• The Atom S3 Lite runs from the heat pump's 5 V (pin 3); its own regulator makes 3.3 V.</text>
+    <text x="20" y="416">• No resistors: the firmware turns on the internal pull-up on GPIO2, the heat pump's TX line.</text>
+    <text x="20" y="440">• UART: 2400 baud, 8 data bits, even parity, 1 stop bit.</text>
+  </g>
+  <g font-size="13" font-weight="bold" fill="#c1121f">
+    <text x="20" y="476">Disconnect the heat pump from mains power before opening it. Never plug in USB while</text>
+    <text x="20" y="496">the lead is connected. No warranty: use at your own risk.</text>
+  </g>
+</svg>

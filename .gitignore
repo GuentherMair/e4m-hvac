@@ -1,0 +1,12 @@
+.DS_Store
+build/
+.pio/
+.vscode/
+sdkconfig.*
+!sdkconfig.defaults
+managed_components/
+vendor/
+*.pyc
+__pycache__/
+backup/
+.pio*/

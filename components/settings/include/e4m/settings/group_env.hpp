@@ -1,0 +1,72 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+
+#include "e4m/settings/device_context.hpp"
+#include "e4m/settings/result.hpp"
+#include "e4m/types.hpp"
+
+// PRODUCT group (sensor calibration and demand thresholds). Platform code
+// must not include this header.
+namespace e4m::settings {
+
+struct EnvSettings {
+  float temp_offset_c = 0.0f;  // -10..+10 in 0.1 steps
+  int16_t altitude_m = 0;      // -500..5000
+  // Demand flags: ventilate off < on, humidify on < off.
+  uint16_t vent_iaq_on = 150;     // 50..400
+  uint16_t vent_iaq_off = 100;    // 25..350
+  uint8_t vent_rh_on = 60;        // 50..90
+  uint8_t vent_rh_off = 53;       // 40..85
+  uint8_t humid_rh_on = 37;       // 15..50
+  uint8_t humid_rh_off = 44;      // 20..60
+  uint16_t demand_dwell_s = 900;  // 0..3600
+
+  friend bool operator==(const EnvSettings& a, const EnvSettings& b) {
+    return a.temp_offset_c == b.temp_offset_c &&
+           a.altitude_m == b.altitude_m && a.vent_iaq_on == b.vent_iaq_on &&
+           a.vent_iaq_off == b.vent_iaq_off && a.vent_rh_on == b.vent_rh_on &&
+           a.vent_rh_off == b.vent_rh_off && a.humid_rh_on == b.humid_rh_on &&
+           a.humid_rh_off == b.humid_rh_off &&
+           a.demand_dwell_s == b.demand_dwell_s;
+  }
+};
+
+struct EnvPatch {
+  std::optional<float> temp_offset_c;
+  std::optional<int32_t> altitude_m;
+  std::optional<int32_t> vent_iaq_on;
+  std::optional<int32_t> vent_iaq_off;
+  std::optional<int32_t> vent_rh_on;
+  std::optional<int32_t> vent_rh_off;
+  std::optional<int32_t> humid_rh_on;
+  std::optional<int32_t> humid_rh_off;
+  std::optional<int32_t> demand_dwell_s;
+};
+
+using EnvPublic = EnvSettings;  // no secrets in this group
+inline EnvPublic public_view(const EnvSettings& v) { return v; }
+
+// The offset is stored as whole tenths, so it round-trips exactly. Version 1
+// held offset and altitude only; it loads with the demand defaults.
+struct EnvCodec {
+  using Value = EnvSettings;
+  using Patch = EnvPatch;
+  using Public = EnvPublic;
+  static constexpr ConfigGroup kGroup = ConfigGroup::Env;
+  static constexpr const char* kKey = "env";
+  static constexpr uint8_t kVersion = 2;
+  static constexpr size_t kMaxPayload = 14;
+
+  static Value defaults(const DeviceContext&);
+  static void validate(const Value& current, const Patch& patch, Errors& errs);
+  static Value apply(const Value& current, const Patch& patch);
+  static size_t serialize(const Value& v, uint8_t* out, size_t cap);
+  static bool deserialize(uint8_t version, const uint8_t* p, size_t n,
+                          Value& out);
+  static Public public_view(const Value& v) { return v; }
+};
+
+}  // namespace e4m::settings

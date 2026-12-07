@@ -1,0 +1,83 @@
+# Flash: 8 MB QIO, custom A/B table, no PSRAM
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+CONFIG_SPIRAM=n
+
+# OTA: new image must confirm itself or the bootloader rolls back
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Size, language runtime
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_COMPILER_CXX_EXCEPTIONS=n
+CONFIG_COMPILER_CXX_RTTI=n
+
+# Console on the native USB port (no UART0, it is free for the heat pump)
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# Logging: INFO at runtime, DEBUG selectable without a rebuild
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_LOG_MAXIMUM_LEVEL_DEBUG=y
+
+# Watchdogs: task, interrupt, bootloader
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=10
+CONFIG_ESP_INT_WDT=y
+CONFIG_BOOTLOADER_WDT_ENABLE=y
+
+# Crypto offload (PBKDF2 for auth)
+CONFIG_MBEDTLS_HARDWARE_AES=y
+CONFIG_MBEDTLS_HARDWARE_SHA=y
+CONFIG_MBEDTLS_HARDWARE_MPI=y
+
+# Millisecond tick for task delays
+CONFIG_FREERTOS_HZ=1000
+
+# mDNS (managed component): hostname + _http._tcp only
+CONFIG_MDNS_MAX_SERVICES=4
+
+# esp-mqtt: poll fast enough to drain the discovery burst, small footprint
+CONFIG_MQTT_USE_CUSTOM_CONFIG=y
+CONFIG_MQTT_POLL_READ_TIMEOUT_MS=50
+CONFIG_MQTT_TRANSPORT_SSL=n
+CONFIG_MQTT_TRANSPORT_WEBSOCKET=n
+
+# Sockets: httpd (7 + 3 internal), esp-mqtt (1), captive DNS (1), spare 2
+CONFIG_LWIP_MAX_SOCKETS=14
+
+# app_main stays alive (config follower, health report). 6 KB: the health
+# log prints floats (newlib needs about 2 KB more for %f than for %d).
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144
+
+# IDF task stacks, measured never-used bytes: sys_evt 1520 of 2304 and tiT
+# 1240 of 3072 were below the 2 KB headroom rule; esp_timer runs the reboot,
+# factory reset (NVS erase) and mark-valid callbacks.
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=3072
+CONFIG_LWIP_TCPIP_TASK_STACK_SIZE=4096
+CONFIG_ESP_TIMER_TASK_STACK_SIZE=4096
+
+# Run-time stats: idle share per core in the health log
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
+
+# httpd: browsers send more than the default 512 bytes of request headers
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+
+# Heap: keep Wi-Fi code in flash (no throughput need) to free internal RAM;
+# credentials live in our settings, the driver must not touch nvs.net80211.
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+CONFIG_ESP_WIFI_NVS_ENABLED=n
+
+# Wi-Fi buffers: a static RX buffer costs 1.6 KB for good and IDF wants it
+# >= RX_BA_WIN (6), so 6 is the floor with AMPDU RX on (was 10). The dynamic
+# limits cap the peak only (was 32 each).
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
+CONFIG_ESP_WIFI_RX_BA_WIN=6
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=16

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="{{lang}}" dir="{{dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1217" media="(prefers-color-scheme: dark)">
+<title>{{t:app.title}}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3' y='5' width='18' height='8' rx='2' fill='none' stroke='%231a63d6' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false">{{icons}}</svg>
+<div id="app"></div>
+<noscript>{{t:app.noscript}}</noscript>
+<script type="application/json" id="i18n">{{i18n}}</script>
+<script src="/assets/app.js" defer></script>
+</body>
+</html>
