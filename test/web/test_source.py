@@ -242,8 +242,60 @@ class Strings(unittest.TestCase):
         self.assertEqual([a or "#" + b for a, b in order], [
             "temp_offset_c", "altitude_m", "demand_dwell_s",
             "#ventilate", "vent_iaq_on", "vent_iaq_off", "vent_rh_on", "vent_rh_off",
-            "#humidify", "humid_rh_on", "humid_rh_off"])
+            "#humidify", "humid_rh_on", "humid_rh_off",
+            "#outdoor", "out_poll_min", "out_max_age_min", "wall_factor_pct"])
         self.assertIn("U.demandCross(", APP)
+
+    def test_sensor_sections_are_tabs_with_keyboard_and_error_handling(self):
+        for part in ("role: 'tablist'", "role: 'tab'", "role: 'tabpanel'", "'aria-controls'",
+                     "'aria-labelledby'", "U.tabKey(", "x.button.tabIndex = on ? 0 : -1",
+                     "x.panel.hidden = !on", "tabset.pick(x.tab.i)"):
+            self.assertIn(part, APP)
+        self.assertNotIn("class: 'sec'", APP)
+        css = (SRC / "app.css").read_text(encoding="utf-8")
+        for sel in (".tabs {", ".tab {", ".tab[aria-selected=true]", ".tab[data-bad]", ".tab:focus-visible"):
+            self.assertIn(sel, css)
+
+    def test_outdoor_and_time_zone_fields_match_the_contract(self):
+        block = re.search(r"^  env: \[(.*?)^  \],", APP, re.S | re.M).group(1)
+        for key, (lo, hi, _) in mock_server.OUTDOOR_FIELDS.items():
+            if key.startswith("winter"):
+                self.assertRegex(block, rf"k: '{key}', ty: 'select'")
+            else:
+                self.assertRegex(block, rf"numDef\('{key}', '[a-z]+', 'set\.env\.{key}', {lo}, {hi}, \{{ whole: true")
+        for key, src in (("out_src", "seg"), ("out_topic", "text"), ("out_url", "text"),
+                         ("out_path", "text"), ("season_on", "bool")):
+            self.assertRegex(block, rf"k: '{key}', ty: '{src}'")
+        self.assertIn("max: 64, chk: lenCheck(64), show: (g) => g('out_src') === 'mqtt'", block)
+        self.assertIn("max: 192, chk: lenCheck(192), show: (g) => g('out_src') === 'rest'", block)
+        self.assertIn("max: 32, chk: lenCheck(32)", block)
+        self.assertEqual(mock_server.OUT_SOURCES, ("none", "mqtt", "rest"))
+        for token in ("'none'", "'mqtt'", "'rest'"):
+            self.assertIn(token, block)
+        dev = re.search(r"^  device: \[(.*?)^  \],", APP, re.S | re.M).group(1)
+        self.assertIn("k: 'tz_offset_min', ty: 'select'", dev)
+        self.assertIn("k: 'tz_dst', ty: 'select'", dev)
+        self.assertEqual(mock_server.DST_RULES, ("none", "eu", "us", "au", "nz"))
+        for token in ("'none'", "'eu'", "'us'", "'au'", "'nz'"):
+            self.assertIn(token, dev)
+
+    def test_the_season_rows_show_only_without_an_outdoor_source(self):
+        block = re.search(r"^  env: \[(.*?)^  \],", APP, re.S | re.M).group(1)
+        self.assertIn("k: 'season_on', ty: 'bool', ic: 'heat', l: 'set.env.season_on', show: (g) => g('out_src') === 'none'", block)
+        self.assertEqual(block.count("g('out_src') === 'none' && g('season_on')"), 2)
+
+    def test_the_clock_sits_at_the_end_of_the_page_not_in_the_bar(self):
+        control = re.search(r"^VIEWS\.control = .*?^};", APP, re.S | re.M).group(0)
+        bar = re.search(r"bar\.append\((.*?)\n  \);", control, re.S).group(1)
+        self.assertNotIn("clock", bar)
+        page = re.search(r"main\.append\((.*?)\n  \);", control, re.S).group(1)
+        self.assertTrue(page.rstrip().rstrip(",").endswith("clockRow"))
+        self.assertIn("clearInterval(timer)", control)
+
+    def test_the_clock_and_the_outdoor_tile_use_the_state(self):
+        self.assertIn("st.sys && st.sys.time", APP)
+        self.assertIn("U.clockText(", APP)
+        self.assertIn("['outdoor', 'outdoor', 'env.outdoor',", APP)
 
     def test_demand_chips_need_the_field_and_have_names(self):
         self.assertIn("U.demandState(env && env[x.k])", APP)

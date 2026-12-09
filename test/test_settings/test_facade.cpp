@@ -236,7 +236,7 @@ static void test_newer_group_is_read_only_others_stay_writable() {
   n.ssid = "home";
   TEST_ASSERT_TRUE(base.settings.update(n).ok());
   std::vector<uint8_t> future = base.store.raw("net");
-  future[0] = 2;  // a newer schema, re-sealed so the CRC is valid
+  future[0] = NetCodec::kVersion + 1;  // newer schema, re-sealed (CRC)
   seal_blob(future.data(), future.size() - 4, future.size());
 
   Rig r;
@@ -293,7 +293,7 @@ static void test_factory_reset_failure_changes_nothing() {
 static void test_factory_reset_also_unlocks_a_read_only_group() {
   Rig r;
   r.store.put_raw("env", [] {
-    std::vector<uint8_t> b = {3, 1, 2, 3, 4, 0, 0, 0, 0};
+    std::vector<uint8_t> b = {EnvCodec::kVersion + 1, 1, 2, 3, 4, 0, 0, 0, 0};
     seal_blob(b.data(), 5, b.size());
     return b;
   }());

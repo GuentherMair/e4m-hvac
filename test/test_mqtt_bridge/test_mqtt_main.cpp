@@ -19,5 +19,6 @@ int main() {
   run_env_tests();
   run_lifecycle_tests();
   run_fuzz_tests();
+  run_outdoor_tests();
   return UNITY_END();
 }

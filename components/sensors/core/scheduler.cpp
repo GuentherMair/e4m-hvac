@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "e4m/units/local_time.hpp"
+
 namespace e4m::sensors {
 
 uint64_t SensorScheduler::tick(uint64_t now_us) {
@@ -42,7 +44,11 @@ void SensorScheduler::poll(uint64_t now_us) {
   if (r) {
     failures_ = 0;
     fill_derived(*r, settings_);
-    demand_.update(now_us, *r, settings_.demand);
+    DemandInputs in = inputs_;
+    if (units::clock_valid(utc_s_)) {
+      in.month = units::local_time(settings_.tz, utc_s_).month;
+    }
+    demand_.update(now_us, *r, settings_.demand, in);
     last_ = *r;
     sink_.on_reading(*r);
     return;

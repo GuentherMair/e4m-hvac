@@ -10,3 +10,4 @@ void run_state_tests();
 void run_env_tests();
 void run_lifecycle_tests();
 void run_fuzz_tests();
+void run_outdoor_tests();

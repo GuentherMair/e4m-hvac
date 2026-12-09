@@ -421,6 +421,7 @@ const WIDE_IC = { ll: 'wv-ll', l: 'wv-l', c: 'wv-c', r: 'wv-r', rr: 'wv-rr', spl
 
 const ENV_TILES = [
   ['temperature', 'temp', 'env.temperature', (v) => num(T.readingShown(v, disF()), 1) + unitSym(disF())],
+  ['outdoor', 'outdoor', 'env.outdoor', (v) => num(T.readingShown(v, disF()), 1) + unitSym(disF())],
   ['humidity', 'humidity', 'env.humidity', (v) => num(v, 1) + '%'],
   ['pressure', 'pressure', 'env.pressure', (v) => num(v, 1) + ' hPa'],
   ['dew_point', 'dew', 'env.dew_point', (v) => num(T.readingShown(v, disF()), 1) + unitSym(disF())],
@@ -440,6 +441,19 @@ VIEWS.control = (main) => {
   const cHvac = chip('ac', t('ctl.hvac'));
   const cMqtt = chip('mqtt', t('ctl.mqtt'));
   const cWifi = chip('wifi', t('ctl.wifi'));
+  // The device's own date and time at the end of the page, ticking between
+  // state updates.
+  const clock = h('time', { class: 'clock' });
+  const clockRow = h('p', { class: 'now', hidden: true }, ic('clock'), clock);
+  let anchor = null;
+  const paintClock = () => {
+    clockRow.hidden = !anchor;
+    if (!anchor) return;
+    const s = anchor.epoch + Math.floor((performance.now() - anchor.at) / 1000);
+    const text = U.clockText(s, anchor.off, LANG);
+    if (clock.textContent !== text) clock.textContent = text;
+  };
+  const timer = setInterval(paintClock, 1000);
   bar.append(
     h('span', { class: 'name', text: (S.hello && S.hello.name) || '' }), h('span', { class: 'grow' }),
     cHvac.e, cMqtt.e, cWifi.e, btn('settings', t('nav.set'), () => go('set'), 'ghost'),
@@ -497,12 +511,18 @@ VIEWS.control = (main) => {
       h('div', { class: 'sub' }, room, op, remote)),
     h('section', { class: 'card rows' }, rows.map((r) => r.el)),
     envCard,
+    clockRow,
   );
 
   return {
+    off: () => clearInterval(timer),
     upd: () => {
       const st = S.st;
       if (!st) return;
+      const tm = st.sys && st.sys.time;
+      if (!tm || typeof tm.epoch !== 'number' || typeof tm.offset_min !== 'number') anchor = null;
+      else if (!anchor || anchor.src !== tm) anchor = { src: tm, epoch: tm.epoch, off: tm.offset_min, at: performance.now() };
+      paintClock();
       const hvac = st.hvac || {};
       const lim = st.limits || { min: 16, max: 31, step: 1, heat: true };
       const f = disF();
@@ -620,6 +640,11 @@ const DEFS = {
   device: [
     { k: 'hostname', ty: 'text', ic: 'chip', l: 'set.net.hostname', max: 32, chk: U.hostnameCheck },
     { k: 'ntp_server', ty: 'text', ic: 'clock', l: 'set.net.ntp', max: 64, chk: lenCheck(64) },
+    { k: 'tz_offset_min', ty: 'select', ic: 'clock', l: 'set.net.tz', opts: () => U.tzOffsets() },
+    {
+      k: 'tz_dst', ty: 'select', ic: 'clock', l: 'set.net.dst',
+      opts: () => [['none', t('c.none')], ['eu', 'EU'], ['us', 'US'], ['au', 'AU'], ['nz', 'NZ']],
+    },
   ],
   mqtt: [
     { k: 'host', ty: 'text', ic: 'mqtt', l: 'set.mqtt.host', max: 64, chk: lenCheck(64) },
@@ -652,6 +677,26 @@ const DEFS = {
     { ty: 'head', ic: 'humidify', l: 'env.humidify', tip: 'env.tip.humidify' },
     numDef('humid_rh_on', 'humidity', 'set.env.humid_rh_on', 15, 50, { whole: true }),
     numDef('humid_rh_off', 'humidity', 'set.env.humid_rh_off', 20, 60, { whole: true }),
+    { ty: 'head', ic: 'outdoor', l: 'env.outdoor', tip: 'env.tip.outdoor' },
+    {
+      k: 'out_src', ty: 'seg', ic: 'outdoor', l: 'set.env.out_src',
+      opts: () => [['none', t('c.none')], ['mqtt', 'MQTT'], ['rest', 'REST']],
+    },
+    { k: 'out_topic', ty: 'text', ic: 'log', l: 'set.env.out_topic', max: 64, chk: lenCheck(64), show: (g) => g('out_src') === 'mqtt' },
+    { k: 'out_url', ty: 'text', ic: 'plug', l: 'set.env.out_url', max: 192, chk: lenCheck(192), show: (g) => g('out_src') === 'rest' },
+    { k: 'out_path', ty: 'text', ic: 'log', l: 'set.env.out_path', max: 32, chk: lenCheck(32), show: (g) => g('out_src') !== 'none' },
+    numDef('out_poll_min', 'clock', 'set.env.out_poll_min', 1, 1440, { whole: true, show: (g) => g('out_src') === 'rest' }),
+    numDef('out_max_age_min', 'clock', 'set.env.out_max_age_min', 0, 1440, { whole: true, show: (g) => g('out_src') !== 'none' }),
+    numDef('wall_factor_pct', 'temp', 'set.env.wall_factor_pct', 50, 95, { whole: true, show: (g) => g('out_src') !== 'none' }),
+    { k: 'season_on', ty: 'bool', ic: 'heat', l: 'set.env.season_on', show: (g) => g('out_src') === 'none' },
+    {
+      k: 'winter_from', ty: 'select', ic: 'clock', l: 'set.env.winter_from', opts: () => U.monthNames(LANG),
+      show: (g) => g('out_src') === 'none' && g('season_on'),
+    },
+    {
+      k: 'winter_to', ty: 'select', ic: 'clock', l: 'set.env.winter_to', opts: () => U.monthNames(LANG),
+      show: (g) => g('out_src') === 'none' && g('season_on'),
+    },
   ],
 };
 
@@ -663,6 +708,7 @@ const mkField = (d) => {
   const head = h('span', { class: 'ft', title: d.tip && t(d.tip) }, ic(d.ic), h('span', { text: label }));
   const wrap = (...c) => h('div', { class: 'fld' }, head, c, err);
   const f = { d, err: (code) => { err.textContent = code ? errT(code) : ''; } };
+  const changed = () => { if (f.on) f.on(); };
   let box = null;
 
   if (d.ty === 'text' || d.ty === 'num' || d.ty === 'secret') {
@@ -701,6 +747,7 @@ const mkField = (d) => {
     } else if (d.ty === 'num') {
       box = wrap(input);
       f.set = (v) => { input.value = v[d.k]; };
+      input.addEventListener('input', changed);
       f.val = () => input.valueAsNumber;
       f.patch = (v) => {
         const n = input.valueAsNumber;
@@ -711,6 +758,7 @@ const mkField = (d) => {
     } else {
       box = wrap(input);
       f.set = (v) => { input.value = v[d.k] === undefined ? '' : v[d.k]; };
+      f.val = () => input.value;
       f.patch = (v) => {
         if (input.value === v[d.k]) return undefined;
         const c = d.chk ? d.chk(input.value) : null;
@@ -721,32 +769,109 @@ const mkField = (d) => {
     let on = false;
     const sw = h('button', {
       type: 'button', class: 'sw', role: 'switch', 'aria-label': label,
-      onclick: () => { on = !on; sw.setAttribute('aria-checked', String(on)); },
+      onclick: () => { on = !on; sw.setAttribute('aria-checked', String(on)); changed(); },
     }, h('i'));
     box = h('div', { class: 'fld' }, h('div', { class: 'sw-row' }, head, sw), err);
     f.set = (v) => { on = !!v[d.k]; sw.setAttribute('aria-checked', String(on)); };
+    f.val = () => on;
     f.patch = (v) => (on === !!v[d.k] ? undefined : { p: { [d.k]: on } });
+  } else if (d.ty === 'select') {
+    const opts = d.opts();
+    const byText = new Map(opts.map(([v]) => [String(v), v]));
+    let val = null;
+    const sel = h('select', { name: d.k, 'aria-label': label },
+      opts.map(([v, text]) => h('option', { value: String(v), text })));
+    sel.addEventListener('change', () => { val = byText.get(sel.value); changed(); });
+    box = wrap(sel);
+    f.set = (v) => { val = v[d.k]; sel.value = String(val); };
+    f.val = () => val;
+    f.patch = (v) => (val === v[d.k] ? undefined : { p: { [d.k]: val } });
   } else {
     let val = null;
-    const s = seg('', label, d.opts.map(([v, text]) => ({ v, text })), (v) => { val = v; markSeg(s, val); });
+    const opts = typeof d.opts === 'function' ? d.opts() : d.opts;
+    const s = seg('', label, opts.map(([v, text]) => ({ v, text })), (v) => { val = v; markSeg(s, val); changed(); });
     box = wrap(s.el);
     f.set = (v) => { val = v[d.k]; markSeg(s, val); };
+    f.val = () => val;
     f.patch = (v) => (val === v[d.k] ? undefined : { p: { [d.k]: val } });
   }
   f.row = box;
   return f;
 };
 
-const mkHead = (d) => ({ row: h('h2', { class: 'sec', title: t(d.tip) }, ic(d.ic), h('span', { text: t(d.l) })) });
+const mkTab = (d, i) => {
+  const id = 'tab-' + d.ic;
+  const button = h('button', {
+    type: 'button', class: 'tab', role: 'tab', id, 'aria-controls': id + '-p', title: t(d.tip),
+  }, ic(d.ic), h('span', { text: t(d.l) }));
+  const panel = h('div', { class: 'panel', role: 'tabpanel', id: id + '-p', 'aria-labelledby': id });
+  return { i, button, panel };
+};
 
-// A def of type 'head' is a section title; the others are fields.
+// One tab shows at a time; every panel stays in the form, so Save sends all.
+const mkTabs = (tabs) => {
+  const pick = (i, focus) => {
+    tabs.forEach((x) => {
+      const on = x.i === i;
+      x.button.setAttribute('aria-selected', String(on));
+      x.button.tabIndex = on ? 0 : -1;
+      x.panel.hidden = !on;
+    });
+    if (focus) tabs[i].button.focus();
+  };
+  tabs.forEach((x) => {
+    x.button.addEventListener('click', () => pick(x.i));
+    x.button.addEventListener('keydown', (ev) => {
+      const to = U.tabKey(tabs.length, x.i, ev.key, D.documentElement.dir === 'rtl');
+      if (to === null) return;
+      ev.preventDefault();
+      pick(to, true);
+    });
+  });
+  pick(0);
+  return { el: h('div', { class: 'tabs', role: 'tablist' }, tabs.map((x) => x.button)), pick };
+};
+
+// A def of type 'head' starts a tab and the fields after it fill its panel;
+// fields before the first head stay above the tabs.
 const cfgForm = (group, defs, cross) => {
-  const parts = defs.map((d) => (d.ty === 'head' ? mkHead(d) : mkField(d)));
-  const fields = parts.filter((x) => x.d);
+  const loose = [];
+  const tabs = [];
+  const fields = [];
+  for (const d of defs) {
+    if (d.ty === 'head') {
+      tabs.push(mkTab(d, tabs.length));
+      continue;
+    }
+    const f = mkField(d);
+    fields.push(f);
+    f.tab = tabs[tabs.length - 1];
+    if (f.tab) f.tab.panel.append(f.row); else loose.push(f.row);
+  }
+  const tabset = tabs.length ? mkTabs(tabs) : null;
+  // An error in a tab that is not showing must not stay out of sight: the
+  // first one brings its tab forward and every tab with one is marked.
+  let shown = false;
+  const fail = (x, code) => {
+    x.err(code);
+    if (!code || !x.tab) return;
+    x.tab.button.setAttribute('data-bad', '');
+    if (!shown) { shown = true; tabset.pick(x.tab.i); }
+  };
   const save = h('button', { type: 'submit', class: 'btn primary wide', 'aria-label': t('c.save'), title: t('c.save') }, ic('check'));
-  const form = h('form', { class: 'form card', novalidate: true }, parts.map((x) => x.row), save);
+  const form = h('form', { class: 'form card', novalidate: true },
+    loose, tabset && tabset.el, tabs.map((x) => x.panel), save);
   let vals = null;
-  const fill = (v) => { vals = v; fields.forEach((x) => x.set(v)); };
+  // Rows with `show` follow the current values of the other fields.
+  const sync = () => {
+    const get = (k) => {
+      const x = fields.find((y) => y.d.k === k);
+      return x && x.val ? x.val() : undefined;
+    };
+    fields.forEach((x) => { if (x.d.show) x.row.hidden = !x.d.show(get); });
+  };
+  fields.forEach((x) => { x.on = sync; });
+  const fill = (v) => { vals = v; fields.forEach((x) => x.set(v)); sync(); };
   const reload = async () => {
     try { fill(await api('GET', '/api/config/' + group)); } catch (e) { toast(errText(e), true); }
   };
@@ -755,14 +880,16 @@ const cfgForm = (group, defs, cross) => {
     if (!vals || save.disabled) return;
     const patch = {};
     let bad = false;
+    shown = false;
+    tabs.forEach((x) => x.button.removeAttribute('data-bad'));
     for (const x of fields) {
       x.err('');
       const r = x.patch(vals);
       if (!r) continue;
-      if (r.code) { x.err(r.code); bad = true; } else Object.assign(patch, r.p);
+      if (r.code) { fail(x, r.code); bad = true; } else Object.assign(patch, r.p);
     }
     const cr = !bad && cross ? cross(fields, patch) : null;
-    if (cr) { fields.find((x) => x.d.k === cr[0]).err(cr[1]); return; }
+    if (cr) { fail(fields.find((x) => x.d.k === cr[0]), cr[1]); return; }
     if (bad) return;
     if (!Object.keys(patch).length) { toast(t('c.nochange')); return; }
     save.disabled = true;
@@ -770,10 +897,10 @@ const cfgForm = (group, defs, cross) => {
       const v = await api('PUT', '/api/config/' + group, patch);
       fill(v);
       toast(t('c.saved'));
-      if (group === 'unit') refreshState();
+      if (group === 'unit' || group === 'net') refreshState();
     } catch (e) {
       const x = fields.find((y) => y.d.k === e.field);
-      if (x) x.err(e.code); else toast(errText(e), true);
+      if (x) fail(x, e.code); else toast(errText(e), true);
     } finally {
       save.disabled = false;
     }

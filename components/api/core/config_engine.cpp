@@ -23,6 +23,18 @@ bool read_opt_string(const json::Value& o, const char* key, Scratch& s,
   return true;
 }
 
+bool read_opt_long_string(const json::Value& o, const char* key, Scratch& s,
+                          std::optional<std::string_view>& out, Fail& fail) {
+  char* buf = s.take_long();
+  if (buf == nullptr) return fail_with(Get::WrongType, key, fail);
+  std::string_view v;
+  const Get g = get_string(o, key, buf, Scratch::kLongCap, v);
+  if (g == Get::Absent) return true;
+  if (g != Get::Ok) return fail_with(g, key, fail);
+  out = v;
+  return true;
+}
+
 bool read_opt_bool(const json::Value& o, const char* key,
                    std::optional<bool>& out, Fail& fail) {
   bool v = false;

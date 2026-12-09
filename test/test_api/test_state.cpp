@@ -210,6 +210,39 @@ void test_never_prints_nan_inf_or_null() {
   TEST_ASSERT_TRUE(d.parse(j, kBig).ok());
 }
 
+void test_the_outdoor_temperature_is_shown_only_when_known() {
+  StateSnapshot s = example();
+  s.env.reading.outdoor_c = -3.54f;
+  TEST_ASSERT_NOT_NULL(strstr(
+      render(s).c_str(), "\"humidify\":true,\"outdoor\":-3.5,\"valid\""));
+  s.env.reading.outdoor_c = 21.0f;
+  TEST_ASSERT_NOT_NULL(strstr(render(s).c_str(), "\"outdoor\":21.0,"));
+  s.env.reading.outdoor_c = kNaN;
+  TEST_ASSERT_NULL(strstr(render(s).c_str(), "outdoor"));
+  s.env.have_reading = false;  // no reading, nothing to show
+  s.env.reading.outdoor_c = 5.0f;
+  TEST_ASSERT_NULL(strstr(render(s).c_str(), "outdoor"));
+}
+
+void test_the_clock_is_reported_only_when_it_is_valid() {
+  StateSnapshot s = example();
+  s.sys.epoch_s = 1768478400;
+  s.sys.utc_offset_min = 60;
+  const std::string j = render(s);
+  TEST_ASSERT_NOT_NULL(strstr(
+      j.c_str(),
+      "\"ota\":\"idle\",\"time\":{\"epoch\":1768478400,\"offset_min\":60}}}"));
+  BigDoc d;
+  TEST_ASSERT_TRUE(d.parse(j, kBig).ok());
+  TEST_ASSERT_EQUAL_INT64(
+      1768478400, d.root().get("sys").get("time").get("epoch").as_int64().value());
+  s.sys.utc_offset_min = -345;
+  TEST_ASSERT_NOT_NULL(strstr(render(s).c_str(), "\"offset_min\":-345}"));
+  s.sys.epoch_s = 0;
+  TEST_ASSERT_NULL(strstr(render(s).c_str(), "\"time\""));
+  TEST_ASSERT_EQUAL_STRING(kGolden, render(example()).c_str());
+}
+
 void test_hvac_never_connected() {
   StateSnapshot s;
   const std::string j = render(s);
@@ -462,6 +495,8 @@ void run_state_tests() {
   RUN_TEST(test_demand_flags_are_booleans_or_absent);
   RUN_TEST(test_demand_flags_need_a_reading);
   RUN_TEST(test_never_prints_nan_inf_or_null);
+  RUN_TEST(test_the_outdoor_temperature_is_shown_only_when_known);
+  RUN_TEST(test_the_clock_is_reported_only_when_it_is_valid);
   RUN_TEST(test_hvac_never_connected);
   RUN_TEST(test_hvac_link_lost_keeps_last_values_flagged_stale);
   RUN_TEST(test_hvac_settings_without_status);

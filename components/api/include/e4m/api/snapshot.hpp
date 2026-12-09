@@ -28,6 +28,7 @@ class Snapshot {
   // True when the value changed.
   bool set_extended(bool extended);
   void set_display_f(bool display_f);
+  void set_tz(const units::TzRule& tz);
   void set_hvac_link(bool connected);
   void set_hvac_settings(const HvacSettings& s);
   void set_hvac_status(const HvacStatus& s);

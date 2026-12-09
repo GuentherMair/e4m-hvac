@@ -23,41 +23,41 @@ through CSS logical properties.
 checked by `tools/check_i18n.py` (key coverage, placeholders, 24-character
 limit, direction) and every language is bundle-built by `tools/check.sh`.
 Size is the gzipped web bundle delta against English (English total
-20456 bytes of the 40960 budget); the firmware image grows by the same order
+22364 bytes of the 40960 budget); the firmware image grows by the same order
 (about 100-200 bytes measured for `ar` and `ja`).
 
 | Code | Language | Dir | Keys | Delta (B) |
 |---|---|---|---|---|
-| `en` | English | ltr | 182 | +0 |
-| `zh` | 简体中文 | ltr | 182 | +436 |
-| `hi` | हिन्दी | ltr | 182 | +684 |
-| `es` | Español | ltr | 182 | +286 |
-| `fr` | Français | ltr | 182 | +294 |
-| `ar` | العربية | rtl | 182 | +524 |
-| `bn` | বাংলা | ltr | 182 | +632 |
-| `pt` | Português | ltr | 182 | +241 |
-| `ru` | Русский | ltr | 182 | +709 |
-| `ur` | اردو | rtl | 182 | +517 |
-| `id` | Bahasa Indonesia | ltr | 182 | +178 |
-| `de` | Deutsch | ltr | 182 | +227 |
-| `ja` | 日本語 | ltr | 182 | +622 |
-| `sw` | Kiswahili | ltr | 182 | +191 |
-| `mr` | मराठी | ltr | 182 | +620 |
-| `te` | తెలుగు | ltr | 182 | +685 |
-| `tr` | Türkçe | ltr | 182 | +269 |
-| `ta` | தமிழ் | ltr | 182 | +604 |
-| `vi` | Tiếng Việt | ltr | 182 | +442 |
-| `ko` | 한국어 | ltr | 182 | +460 |
-| `it` | Italiano | ltr | 182 | +180 |
-| `th` | ไทย | ltr | 182 | +713 |
-| `gu` | ગુજરાતી | ltr | 182 | +623 |
-| `fa` | فارسی | rtl | 182 | +604 |
-| `pl` | Polski | ltr | 182 | +331 |
-| `uk` | Українська | ltr | 182 | +713 |
-| `nl` | Nederlands | ltr | 182 | +178 |
-| `ro` | Română | ltr | 182 | +283 |
-| `el` | Ελληνικά | ltr | 182 | +792 |
-| `he` | עברית | rtl | 182 | +340 |
+| `en` | English | ltr | 197 | +0 |
+| `zh` | 简体中文 | ltr | 197 | +486 |
+| `hi` | हिन्दी | ltr | 197 | +737 |
+| `es` | Español | ltr | 197 | +312 |
+| `fr` | Français | ltr | 197 | +316 |
+| `ar` | العربية | rtl | 197 | +571 |
+| `bn` | বাংলা | ltr | 197 | +687 |
+| `pt` | Português | ltr | 197 | +268 |
+| `ru` | Русский | ltr | 197 | +751 |
+| `ur` | اردو | rtl | 197 | +566 |
+| `id` | Bahasa Indonesia | ltr | 197 | +191 |
+| `de` | Deutsch | ltr | 197 | +233 |
+| `ja` | 日本語 | ltr | 197 | +670 |
+| `sw` | Kiswahili | ltr | 197 | +200 |
+| `mr` | मराठी | ltr | 197 | +697 |
+| `te` | తెలుగు | ltr | 197 | +752 |
+| `tr` | Türkçe | ltr | 197 | +283 |
+| `ta` | தமிழ் | ltr | 197 | +674 |
+| `vi` | Tiếng Việt | ltr | 197 | +480 |
+| `ko` | 한국어 | ltr | 197 | +487 |
+| `it` | Italiano | ltr | 197 | +193 |
+| `th` | ไทย | ltr | 197 | +759 |
+| `gu` | ગુજરાતી | ltr | 197 | +679 |
+| `fa` | فارسی | rtl | 197 | +652 |
+| `pl` | Polski | ltr | 197 | +358 |
+| `uk` | Українська | ltr | 197 | +748 |
+| `nl` | Nederlands | ltr | 197 | +186 |
+| `ro` | Română | ltr | 197 | +322 |
+| `el` | Ελληνικά | ltr | 197 | +872 |
+| `he` | עברית | rtl | 197 | +368 |
 
 Verified in a browser: Arabic (right-to-left) and Japanese (CJK) against the
 mock device (`tools/mock_server.py --lang <code>`). Other languages are

@@ -6,6 +6,7 @@
 #include "e4m/api/platform_state.hpp"
 #include "e4m/events.hpp"
 #include "e4m/types.hpp"
+#include "e4m/units/local_time.hpp"
 
 // PRODUCT (HVAC firmware): state snapshot and command ports.
 namespace e4m::api {
@@ -34,6 +35,7 @@ struct StateSnapshot {
   EnvSnapshot env;
   NetSnapshot net;
   SysSnapshot sys;
+  units::TzRule tz;  // net.tz_*: turns the clock into local time
 };
 
 class IStateSource {

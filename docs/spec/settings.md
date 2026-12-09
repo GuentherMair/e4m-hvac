@@ -13,6 +13,17 @@ validation and (de)serialisation; the NVS glue only implements `IStore`
 | `hostname` | string | DNS label `[a-z0-9-]`, 1-32, not leading/trailing `-` | `hvac-<mac6>` |
 | `ssid` | string | 1-32 bytes, empty = none | empty |
 | `psk` | secret | 8-63 printable ASCII chars, or empty for an open network (no 64 hex raw keys) | empty |
+| `tz_offset_min` | i16 | -720..840, multiple of 15 (else `format`) | 0 (UTC) |
+| `tz_dst` | enum | `none`, `eu`, `us`, `au`, `nz` (case-insensitive) | `none` |
+
+Time zone: a standard UTC offset plus a daylight-saving rule, no zone names.
+The rules (`units/local_time.hpp`) add 60 min in summer: `eu` last Sunday of
+March to last Sunday of October (01:00 UTC); `us` second Sunday of March to
+first Sunday of November (02:00 local); `au` first Sunday of October to first
+Sunday of April (02:00 / 03:00 local); `nz` last Sunday of September to first
+Sunday of April (02:00 / 03:00 local). The clock counts as set from
+2024-01-01; before that (no SNTP yet) the device shows no date or time.
+Blob version 2; a version 1 blob loads with UTC and no rule.
 
 ### `mqtt`
 | Key | Type | Rule | Default |
@@ -49,11 +60,24 @@ validation and (de)serialisation; the NVS glue only implements `IStore`
 | `humid_rh_on` | u8 | 15-50 % | 37 |
 | `humid_rh_off` | u8 | 20-60 %, `> humid_rh_on` | 44 |
 | `demand_dwell_s` | u16 | 0-3600 s | 900 |
+| `out_src` | enum | `none`, `mqtt`, `rest` (case-insensitive) | `none` |
+| `out_topic` | string | <= 64, MQTT filter without `+ # $`, control characters or empty levels, not the base topic nor below it | empty |
+| `out_url` | string | <= 192, `http://` or `https://`, printable ASCII | empty |
+| `out_path` | string | <= 32, `.key` / `[n]` steps (`json::find_path`); empty = bare number | `.temperature` |
+| `out_poll_min` | u16 | 1-1440, REST only | 10 |
+| `out_max_age_min` | u16 | 0-1440, 0 = never stale | 120 |
+| `wall_factor_pct` | u8 | 50-95 | 70 |
+| `season_on` | bool | date-based fallback, used only with `out_src` `none` | false |
+| `winter_from` / `winter_to` | u8 | months 1-12, inclusive, `from > to` wraps the year | 11 / 3 |
 
-The last seven drive the demand flags (`sensors.md`). A broken order is
-`cross` on the `*_off` field if the patch sent it, else on the `*_on` field.
-Blob version 2; a version 1 blob (offset and altitude only) loads with the
-defaults for the new fields and is rewritten by the next change.
+The demand fields drive the flags (`sensors.md`). A broken order is `cross` on
+the `*_off` field if the patch sent it, else on the `*_on` field. `out_src`
+`mqtt` without a topic and `rest` without a URL is `required` (the REST layer
+reports it as `invalid`). The outdoor value is in Fahrenheit when
+`unit.display_f` is set, else in Celsius. The URL may carry an API key, so it
+is never logged or published, and GET returns it only to a logged-in session.
+Blob version 3; version 1 and 2 blobs load with the defaults for the new
+fields and are rewritten by the next change.
 
 ### `auth`
 `salt[16]`, `hash[32]`, `iterations u32`. Absent => first boot / setup mode.

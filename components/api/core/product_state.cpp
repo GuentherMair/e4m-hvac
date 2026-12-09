@@ -94,6 +94,7 @@ void write_env(json::Writer& w, const EnvSnapshot& e) {
       }
       put_flag(w, "ventilate", r.ventilate);
       put_flag(w, "humidify", r.humidify);
+      put_num(w, "outdoor", r.outdoor_c, 1);
     }
     w.key("valid").begin_object();
     w.key("climate").value(e.have_reading && e.reading.valid_climate);

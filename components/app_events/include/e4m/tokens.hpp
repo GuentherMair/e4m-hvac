@@ -14,11 +14,13 @@ std::string_view to_token(Mode v);
 std::string_view to_token(Fan v);
 std::string_view to_token(Vane v);
 std::string_view to_token(WideVane v);
+std::string_view to_token(OutdoorSource v);
 
 std::optional<Power> parse_power(std::string_view s);
 std::optional<Mode> parse_mode(std::string_view s);
 std::optional<Fan> parse_fan(std::string_view s);
 std::optional<Vane> parse_vane(std::string_view s);
 std::optional<WideVane> parse_wide_vane(std::string_view s);
+std::optional<OutdoorSource> parse_outdoor_source(std::string_view s);
 
 }  // namespace e4m

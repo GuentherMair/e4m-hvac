@@ -17,7 +17,7 @@ enum class SysEvent : int32_t {
 };
 enum class NetEvent : int32_t { StaUp, StaDown, ApUp, ApDown, Rssi };
 enum class HvacEvent : int32_t { Link, Settings, Status, CmdResult, Packet };
-enum class CmdEvent : int32_t { HvacSet, RemoteTemp };
+enum class CmdEvent : int32_t { HvacSet, RemoteTemp, OutdoorTemp };
 enum class SensorEvent : int32_t { Present, Reading };
 enum class MqttEvent : int32_t { Link };
 enum class UiEvent : int32_t { BtnSetup, BtnReset };
@@ -61,6 +61,13 @@ struct RemoteTempCmd {
   float value_c;    // ignored when clear
 };
 
+// One outdoor temperature from the MQTT bridge or the REST poller. The
+// sensors owner uses it only while `source` is the configured one.
+struct OutdoorTempCmd {
+  OutdoorSource source;
+  float value_c;
+};
+
 struct SensorPresent { bool present; SensorKind kind; };
 struct SensorReading { EnvReading reading; };
 
@@ -86,6 +93,7 @@ static_assert(is_event_payload_v<HvacCmdResult>);
 static_assert(is_event_payload_v<HvacPacket>);
 static_assert(is_event_payload_v<HvacSetCmd>);
 static_assert(is_event_payload_v<RemoteTempCmd>);
+static_assert(is_event_payload_v<OutdoorTempCmd>);
 static_assert(is_event_payload_v<SensorPresent>);
 static_assert(is_event_payload_v<SensorReading>);
 static_assert(is_event_payload_v<MqttLink>);

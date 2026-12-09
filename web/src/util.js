@@ -76,6 +76,44 @@ const E4MUtil = (() => {
     return h > 0 ? `${h}:${hms}` : `${hms}.${pad(ms % 1000, 3)}`;
   };
 
+  // UTC offsets the device accepts: -12:00..+14:00 in 15 minute steps.
+  const tzLabel = (m) => {
+    if (m === 0) return 'UTC';
+    const a = Math.abs(m);
+    return `UTC${m < 0 ? '-' : '+'}${pad(Math.floor(a / 60), 2)}:${pad(a % 60, 2)}`;
+  };
+  const tzOffsets = () => {
+    const out = [];
+    for (let m = -720; m <= 840; m += 15) out.push([m, tzLabel(m)]);
+    return out;
+  };
+
+  // The device's local time from its UTC epoch and offset (seconds, minutes).
+  // The browser's own time zone plays no part: the shifted instant is
+  // printed as if it were UTC.
+  const clockText = (epoch, offsetMin, lang) => {
+    const d = new Date((epoch + offsetMin * 60) * 1000);
+    try {
+      return new Intl.DateTimeFormat(lang || undefined, {
+        timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+      }).format(d);
+    } catch (e) {
+      return d.toISOString().slice(0, 16).replace('T', ' ');
+    }
+  };
+
+  const monthNames = (lang) => {
+    const out = [];
+    for (let m = 1; m <= 12; m++) {
+      let name = String(m);
+      try {
+        name = new Intl.DateTimeFormat(lang || undefined, { timeZone: 'UTC', month: 'long' }).format(Date.UTC(2000, m - 1, 15));
+      } catch (e) { /* the number stands in */ }
+      out.push([m, name]);
+    }
+    return out;
+  };
+
   // Accepts an array or {scanning, aps}; strongest first, one row per SSID.
   const scanList = (resp) => {
     const raw = Array.isArray(resp) ? resp : resp && resp.aps;
@@ -213,9 +251,20 @@ const E4MUtil = (() => {
     };
   };
 
+  // Tab to focus after `key` in a tab list of `n` tabs, or null. The arrows
+  // follow the visual row, so they swap in a right-to-left page.
+  const tabKey = (n, i, key, rtl) => {
+    if (key === 'Home') return 0;
+    if (key === 'End') return n - 1;
+    if (key === (rtl ? 'ArrowLeft' : 'ArrowRight')) return (i + 1) % n;
+    if (key === (rtl ? 'ArrowRight' : 'ArrowLeft')) return (i + n - 1) % n;
+    return null;
+  };
+
   return {
     utf8len, hostnameCheck, ssidCheck, pskCheck, adminPwCheck, topicCheck,
     numCheck, demandCross, demandState, iaqBand, rssiLevel, logTime, scanList,
+    tzOffsets, clockText, monthNames, tabKey,
     entryView, watchHold, viewOf, liveLink, scanPoll, rebootWait,
   };
 })();

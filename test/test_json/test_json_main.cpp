@@ -11,6 +11,7 @@ void run_limit_tests();
 void run_accessor_tests();
 void run_number_tests();
 void run_property_tests();
+void run_path_tests();
 
 void setUp() {}
 void tearDown() {}
@@ -24,5 +25,6 @@ int main() {
   run_accessor_tests();
   run_number_tests();
   run_property_tests();
+  run_path_tests();
   return UNITY_END();
 }

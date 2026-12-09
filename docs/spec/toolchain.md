@@ -165,6 +165,7 @@ Ideas if it stays short: AMPDU RX off, `RX_BA_WIN`/static RX 4, smaller lwIP win
 | Idle share | core0 99 %, core1 99 % |
 | Stack never used (B of size) | main 1448/4096, app_evt 2972/4096, hvac 1676/4096, sensors 1628/4096, net 2112/5120, net_dns 1320/3584, httpd 7052/8192, api_sse 5180/6144, mqtt_br 3752/8192, ui_btn 2292/3072, esp_timer 3064/3584, sys_evt 1520/2304, tiT 1240/3072, wifi 3892/6656 |
 | HVAC attempts without a unit | at 0.2, 4.7, 12.2, 24.7, 57.2, 119.8 s: backoff 2/5/10/30/60 s plus 2.5 s per attempt, baud alternates, no warnings |
+See "Event bus sizing" below for the bus numbers with STA, MQTT and an SSE client.
 The 150 KB heap budget includes MQTT and one SSE client, which cannot be exercised without a
 network: about 16 KB of margin remain before the STA netif, mDNS, SNTP, esp-mqtt and a client
 socket take their share. Wi-Fi IRAM optimisation is off (`sdkconfig.defaults`), it gave +18 KB.
@@ -224,3 +225,54 @@ by what is referenced (`--gc-sections`), so size grows when real BSEC calls land
 - PlatformIO builds components itself: CMake `add_custom_command` rules are not run (see "Web UI pipeline").
 - After editing `sdkconfig.defaults`, delete `sdkconfig.<env>`; `touch CMakeLists.txt` after editing a component `CMakeLists.txt`.
 - Image sizes (bytes, `check.sh` output): `atoms3` 1 180 992, `atoms3-nobsec` 1 136 064, `atoms3-env4` 1 133 200 (36-38 % of a 3 MiB slot; the limit is 10 % of the slot free).
+
+## Event bus sizing
+The app event queue holds 16 events and the `app_evt` stack is 4608 B. Both
+come from the board, with these rules:
+- `kQueueAppEvents` = max(16, 2 x `queue_peak`), rounded up to a multiple of 8.
+- `kStackAppEvents` = bytes used on the deepest path + 2048, rounded up to 256.
+  The deepest path is the slow-handler warning (`kSlowHandlerUs`), which logs
+  from `app_evt` through the logbus hook.
+
+`test/test_app_events` pins both constants to the measured values below:
+re-measure before changing either.
+
+Scenario (`atoms3-env4`, no HVAC unit attached, a bench unit): boot with STA, an
+MQTT broker, one open SSE client and the sensor; after the `BOOT_DONE` burst
+change one setting and restore it, send 10 `POST /api/hvac` commands, turn
+debug packets on for 30 s; read the health log at 15, 75 and 135 s. Not
+exercised: a heat pump on the line, an OTA upload.
+
+| Item | Instrumented, before the tuning | Latest-value events, queue 16, stack 4608 |
+|---|---|---|
+| Event bus at 135 s | posted 63, dropped 0, coalesced 0 | posted 63, dropped 0, coalesced 0 |
+| `queue_peak` | 1 | 1 |
+| `payload_peak_bytes` | 65 | 49 |
+| Free heap at 15 / 75 / 135 s (B) | 140 456 / 140 248 / 140 288 | 140 632 / 137 324 / 140 448 |
+| Minimum free heap, largest block (B) | 128 712, 94 208 | 127 284, 94 208-98 304 |
+| `app_evt` stack never used (B of size) | 2956 of 4096 | 3468 of 4608 |
+| Slowest handler | 305 us | 71 us |
+
+These runs had the outdoor task running idle (8.6 KB of heap). It is now
+created only while the REST source is selected: free heap 75 s after boot is
+150.3 KB without it.
+
+Free heap moves by about 3 KB between samples and between runs of the same
+image (140.1 KB and 137.0 KB at 75 s), and the minimum by up to 7 KB; the
+bus changes are well below that. At this load the producers are slower than
+`app_evt`, so a notification never waits long enough to absorb a second post
+(`coalesced` stays 0) and the queue never holds more than one event.
+
+Measurement builds (not released):
+- Burst: 300 `NET_RSSI` posts back to back plus one last value, three rounds.
+  Every round: 301 posts accepted, none dropped, the last value delivered,
+  96-102 handler calls for 301 posts (537 coalesced in total), `queue_peak` 4.
+- Stack: with `kSlowHandlerUs = 1` the warning path runs about once a second
+  and `app_evt` has 1764 of 4096 B never used (2332 B used, against 1140 B
+  without the warning), the figure behind 4608.
+
+Effect on RAM: the queue shrinks by 48 slots of 16 B (768 B), the stack grows
+by 512 B, and the slots and counters add 120 B of static RAM. The net gain
+is about 0.1 KB; what the change buys is that the frequent value events no
+longer allocate heap and a burst of them cannot fill the queue.
+

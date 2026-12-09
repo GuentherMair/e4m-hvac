@@ -4,6 +4,51 @@ Notable changes to the e4m-hvac firmware (called esp4mitsubishi up to 1.0.1),
 newest first. Each version matches its git tag (`v1.0.2`) and `PROJECT_VER` in
 `CMakeLists.txt`.
 
+## Unreleased
+
+**Behaviour change:** humidity no longer switches `ventilate` unless you set
+up an outdoor source or the winter months (Setup → Sensor → Outdoor). Until
+then only IAQ raises the flag, and builds without IAQ never raise it. Existing
+settings keep their values; the new ones start at these defaults.
+
+- Outdoor temperature input, optional, from an MQTT topic or a REST call
+  (`http` or `https`). The value is read from a JSON path (default
+  `.temperature`) in °C, or °F when the unit setting is Fahrenheit.
+- With an outdoor source, humidity switches `ventilate` only while the value is
+  fresh and below the room's dew point. The limit is the room humidity at which
+  the coldest wall reaches 80 % (mould), set by the new wall warmth setting.
+  A missing or stale value leaves IAQ as the only trigger.
+- Without an outdoor source, "winter months" (from, until, inclusive, wrapping
+  over New Year) let humidity switch `ventilate` with the usual thresholds.
+  Warmer or colder spells than the months suggest are not handled.
+- Time zone: UTC offset in 15-minute steps plus a daylight-saving rule (EU, US,
+  AU, NZ), under Setup → Device. The front page shows the date and time of the
+  unit once the time server has answered, and the outdoor temperature when
+  there is one. `GET /api/state` gains `sys.time` and `env.outdoor`.
+- The web UI has a new selection field and shows only the outdoor fields that
+  fit the chosen source. All 30 languages have the 15 new texts (machine
+  translated, like the rest).
+- Setup → Sensor groups Ventilate, Humidify and Outdoor in three tabs, each
+  with its icon. The arrow keys, Home and End move between tabs. A value that
+  is invalid or rejected in a tab that is not showing brings that tab forward.
+- Settings groups `env` (v3) and `net` (v2) grow new fields; REST, the web UI
+  and the mock server follow `docs/spec/settings.md` and `rest-api.md`.
+- The REST poller task, with its 8 KB stack, exists only while the REST source
+  is selected: it is created at boot or by a settings change and ends itself
+  when the source is switched off. Without REST that leaves 150.3 KB of free
+  heap 75 s after boot, 9.9 KB more than with the idle task.
+- mbedTLS record buffers and certificates are freed after each handshake. An
+  HTTPS poll dips the free heap to 112.3 KB for the handshake, then 139.5 KB
+  stay free with the source selected (150.2 KB without it). The poller's stack
+  never used 4552 of 8192 B (one server measured).
+- Event bus: the four latest-value events (`HVAC_SETTINGS`, `HVAC_STATUS`,
+  `SENSOR_READING`, `NET_RSSI`) no longer allocate heap or fill the queue: the
+  bus keeps the newest value and queues one notification. The queue shrinks
+  from 64 to 16 events, the `app_evt` stack grows from 4096 to 4608 B (the
+  slow-handler warning path needs it), and the health log shows `queue peak`,
+  `payload peak` and `coalesced`. Net RAM gain: about 0.1 KB. Measured on a
+  board without a heat pump; see `docs/spec/toolchain.md` "Event bus sizing".
+
 ## 1.0.2 – 2026-12-07
 
 - The project is now called e4m-hvac. MQTT topics, settings and the web UI

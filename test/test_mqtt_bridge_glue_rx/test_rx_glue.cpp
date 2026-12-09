@@ -204,6 +204,36 @@ void test_config_defaults() {
                         static_cast<int>(c.sensor_kind));
   TEST_ASSERT_TRUE(c.bsec2);
   TEST_ASSERT_FALSE(c.altitude_m.has_value());
+  TEST_ASSERT_TRUE(c.out_topic.empty());
+  TEST_ASSERT_FALSE(c.out_fahrenheit);
+}
+
+void test_outdoor_input_is_configured_only_for_the_mqtt_source() {
+  Rig r(kMac);
+  settings::EnvPatch ep;
+  ep.out_src = static_cast<int32_t>(OutdoorSource::Mqtt);
+  ep.out_topic = "zigbee2mqtt/Garten";
+  ep.out_path = ".main.temp";
+  ep.out_url = "https://example.org/t";
+  TEST_ASSERT_TRUE(r.s.update(ep).ok());
+  settings::UnitPatch up;
+  up.display_f = true;
+  TEST_ASSERT_TRUE(r.s.update(up).ok());
+  ConfigBuilder b;
+  const MqttConfig& c = b.build(r.s, kMac, BuildFlags{});
+  check_sv("zigbee2mqtt/Garten", c.out_topic);
+  check_sv(".main.temp", c.out_path);
+  TEST_ASSERT_TRUE(c.out_fahrenheit);
+
+  settings::EnvPatch rest;
+  rest.out_src = static_cast<int32_t>(OutdoorSource::Rest);
+  TEST_ASSERT_TRUE(r.s.update(rest).ok());
+  TEST_ASSERT_TRUE(b.build(r.s, kMac, BuildFlags{}).out_topic.empty());
+
+  settings::EnvPatch off;
+  off.out_src = static_cast<int32_t>(OutdoorSource::None);
+  TEST_ASSERT_TRUE(r.s.update(off).ok());
+  TEST_ASSERT_TRUE(b.build(r.s, kMac, BuildFlags{}).out_topic.empty());
 }
 
 void test_config_follows_settings() {
@@ -322,6 +352,7 @@ int main() {
   RUN_TEST(test_too_long_topic_is_dropped_only_at_the_end);
   RUN_TEST(test_start_header_is_pure);
   RUN_TEST(test_config_defaults);
+  RUN_TEST(test_outdoor_input_is_configured_only_for_the_mqtt_source);
   RUN_TEST(test_config_follows_settings);
   RUN_TEST(test_config_negative_altitude_is_set);
   RUN_TEST(test_config_fw_version_is_cut_at_32);

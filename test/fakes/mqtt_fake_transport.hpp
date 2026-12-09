@@ -116,6 +116,9 @@ class MqttFakeSink final : public mqtt_bridge::ICommandSink {
   void submit_remote_temp(const RemoteTempCmd& c) override {
     remote.push_back(c);
   }
+  void submit_outdoor_temp(const OutdoorTempCmd& c) override {
+    outdoor.push_back(c);
+  }
   void request_reboot() override { ++reboots; }
   void set_debug(std::optional<bool> mqtt_log,
                  std::optional<bool> packets) override {
@@ -128,6 +131,7 @@ class MqttFakeSink final : public mqtt_bridge::ICommandSink {
   };
   std::vector<HvacSetCmd> hvac;
   std::vector<RemoteTempCmd> remote;
+  std::vector<OutdoorTempCmd> outdoor;
   std::vector<DebugCall> debug;
   int reboots = 0;
 };

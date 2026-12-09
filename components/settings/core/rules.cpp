@@ -1,5 +1,7 @@
 #include "e4m/settings/rules.hpp"
 
+#include "e4m/json/path.hpp"
+
 namespace e4m::settings {
 namespace {
 
@@ -70,6 +72,46 @@ Check check_topic_safe(std::string_view s, size_t max) {
   if (s.empty()) return ErrorCode::Required;
   if (s.size() > max) return ErrorCode::Length;
   if (!topic_shape_ok(s, false)) return ErrorCode::Format;
+  return std::nullopt;
+}
+
+Check check_subscribe_topic(std::string_view s, size_t max) {
+  if (s.empty()) return std::nullopt;
+  if (s.size() > max) return ErrorCode::Length;
+  if (s.front() == '$' || s.back() == '/') return ErrorCode::Format;
+  bool after_slash = false;
+  for (char c : s) {
+    if (is_control(c) || c == '+' || c == '#') return ErrorCode::Format;
+    if (c == '/' && after_slash) return ErrorCode::Format;
+    after_slash = c == '/';
+  }
+  return std::nullopt;
+}
+
+Check check_http_url(std::string_view s, size_t max) {
+  if (s.empty()) return std::nullopt;
+  if (s.size() > max) return ErrorCode::Length;
+  for (char c : s) {
+    const auto u = static_cast<unsigned char>(c);
+    if (u <= 0x20 || u >= 0x7F) return ErrorCode::Format;
+  }
+  std::string_view rest;
+  if (s.substr(0, 7) == "http://") {
+    rest = s.substr(7);
+  } else if (s.substr(0, 8) == "https://") {
+    rest = s.substr(8);
+  } else {
+    return ErrorCode::Format;
+  }
+  if (rest.empty() || rest[0] == '/' || rest[0] == '?' || rest[0] == '#') {
+    return ErrorCode::Format;
+  }
+  return std::nullopt;
+}
+
+Check check_json_path(std::string_view s, size_t max) {
+  if (s.size() > max) return ErrorCode::Length;
+  if (!json::path_valid(s)) return ErrorCode::Format;
   return std::nullopt;
 }
 

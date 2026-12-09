@@ -174,6 +174,72 @@ def topic_problem(s, key, max_bytes):
         raise ApiErr(400, "format", key)
 
 
+# ---- outdoor input, season and time zone -----------------------------------
+
+OUT_SOURCES = ("none", "mqtt", "rest")
+DST_RULES = ("none", "eu", "us", "au", "nz")
+# key: (min, max, default)
+OUTDOOR_FIELDS = {
+    "out_poll_min": (1, 1440, 10), "out_max_age_min": (0, 1440, 120),
+    "wall_factor_pct": (50, 95, 70), "winter_from": (1, 12, 11), "winter_to": (1, 12, 3),
+}
+
+
+def sub_topic_problem(s, key):
+    """MQTT filter to subscribe to: no wildcards or `$`, no empty level."""
+    if len(s.encode("utf-8")) > 64:
+        raise ApiErr(400, "length", key)
+    if s and (s[0] == "$" or s[-1] == "/" or "//" in s):
+        raise ApiErr(400, "format", key)
+    if re.search(r"[+#\x00-\x1f\x7f]", s):
+        raise ApiErr(400, "format", key)
+
+
+def url_problem(s, key):
+    if len(s.encode("utf-8")) > 192:
+        raise ApiErr(400, "length", key)
+    if s and not (re.fullmatch(r"https?://[!-~]+", s) and s.split("://", 1)[1][0] not in "/?#"):
+        raise ApiErr(400, "format", key)
+
+
+def path_ok(p):
+    """The grammar of json::find_path: `.key` and `[n]` steps, `.` optional at first."""
+    first = True
+    while p:
+        if p[0] == "[":
+            m = re.match(r"\[([0-9]+)\]", p)
+            if not m or int(m.group(1)) > 65535:
+                return False
+            p = p[m.end():]
+        else:
+            if p[0] == ".":
+                p = p[1:]
+            elif not first:
+                return False
+            m = re.match(r"[^\s.\[\]\x00-\x20\x7f-\U0010ffff]+", p)  # printable ASCII
+            if not m:
+                return False
+            p = p[m.end():]
+        first = False
+    return True
+
+
+def path_problem(s, key):
+    if len(s.encode("utf-8")) > 32:
+        raise ApiErr(400, "length", key)
+    if not path_ok(s):
+        raise ApiErr(400, "format", key)
+
+
+def opt_token(patch, key, tokens):
+    if key not in patch:
+        return None
+    v = patch[key]
+    if not isinstance(v, str) or v.lower() not in tokens:
+        raise ApiErr(400, "invalid", key)
+    return v.lower()
+
+
 # ---- demand flags (ventilate / humidify) -----------------------------------
 
 # key: (min, max, default)
@@ -317,14 +383,16 @@ class Device:
     def defaults(self):
         self.cfg = {
             "net": {"hostname": "hvac-a1b2c3", "ssid": "Home-WiFi", "psk": "secretsecret",
-                    "ntp_server": "pool.ntp.org"},
+                    "ntp_server": "pool.ntp.org", "tz_offset_min": 0, "tz_dst": "none"},
             "mqtt": {"host": "mqtt.local", "port": 1883, "user": "", "password": "",
                      "base_topic": "e4m/{host}", "discovery": True,
                      "discovery_prefix": "homeassistant", "env_interval_s": 30},
             "unit": {"display_f": False, "min_c": 16, "max_c": 31, "step": 1, "heat_supported": True,
                      "led_enabled": True, "remote_temp_timeout_s": 300},
             "env": {"temp_offset_c": 0.0, "altitude_m": 0,
-                    **{k: v[2] for k, v in DEMAND_FIELDS.items()}},
+                    **{k: v[2] for k, v in DEMAND_FIELDS.items()},
+                    "out_src": "none", "out_topic": "", "out_url": "", "out_path": ".temperature",
+                    **{k: v[2] for k, v in OUTDOOR_FIELDS.items()}, "season_on": False},
         }
 
     def uptime(self):
@@ -443,6 +511,8 @@ class Device:
             v = self.demand_value(k)
             if v is not None:
                 j[k] = v  # omitted while unknown
+        if self.cfg["env"]["out_src"] != "none":
+            j["outdoor"] = 4.0  # the simulated outdoor sensor
         return j
 
     def demand_value(self, key):
@@ -479,8 +549,11 @@ class Device:
         return {"ip": n["ip"], "rssi": n["rssi"], "mqtt": n["mqtt"], "ap": self.ap_mode}
 
     def sys_json(self):
+        n = self.cfg["net"]
+        # Daylight saving is not simulated: the offset is the standard one.
         return {"fw": self.fw, "uptime_s": self.uptime(), "heap_free": 182000 - self.rng.randint(0, 900),
-                "setup": self.setup_active, "ota": self.ota["state"]}
+                "setup": self.setup_active, "ota": self.ota["state"],
+                "time": {"epoch": int(time.time()), "offset_min": n["tz_offset_min"]}}
 
     def state(self):
         return {"hvac": self.hvac_json(), "limits": self.limits(), "env": self.env_json(),
@@ -687,6 +760,14 @@ def apply_net(dev, patch):
     v = opt_str(patch, "ntp_server", 64)
     if v is not None:
         c["ntp_server"] = v
+    v = opt_num(patch, "tz_offset_min", -720, 840)
+    if v is not None:
+        if v % 15:
+            raise ApiErr(400, "format", "tz_offset_min")
+        c["tz_offset_min"] = v
+    v = opt_token(patch, "tz_dst", DST_RULES)
+    if v is not None:
+        c["tz_dst"] = v
     return c
 
 
@@ -760,6 +841,28 @@ def apply_env(dev, patch):
         if not (c[off] < c[on] if below else c[off] > c[on]):
             raise ApiErr(400, "cross", off if off in patch else on)
     take("demand_dwell_s")
+
+    v = opt_token(patch, "out_src", OUT_SOURCES)
+    if v is not None:
+        c["out_src"] = v
+    for key, check in (("out_topic", lambda s: sub_topic_problem(s, "out_topic")),
+                       ("out_url", lambda s: url_problem(s, "out_url")),
+                       ("out_path", lambda s: path_problem(s, "out_path"))):
+        v = opt_str(patch, key, 192)
+        if v is not None:
+            check(v)
+            c[key] = v
+    for key, (lo, hi, _) in OUTDOOR_FIELDS.items():
+        v = opt_num(patch, key, lo, hi)
+        if v is not None:
+            c[key] = v
+    v = opt_bool(patch, "season_on")
+    if v is not None:
+        c["season_on"] = v
+    if c["out_src"] == "mqtt" and not c["out_topic"]:
+        raise ApiErr(400, "invalid", "out_topic")
+    if c["out_src"] == "rest" and not c["out_url"]:
+        raise ApiErr(400, "invalid", "out_url")
     return c
 
 

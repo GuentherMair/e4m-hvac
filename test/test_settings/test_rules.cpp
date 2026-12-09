@@ -233,6 +233,71 @@ static void test_psk_table() {
   run_table(rows, [](std::string_view s) { return check_psk(s); });
 }
 
+static void test_subscribe_topic_table() {
+  const Row rows[] = {
+      {"", kOk},  // empty = not set
+      {"zigbee2mqtt/Outdoor", kOk},
+      {"zigbee2mqtt/Garten Sensor", kOk},  // friendly names have spaces
+      {"/leading/slash", kOk},
+      {"home/außen/temp", kOk},
+      {"a", kOk},
+      {rep('a', 64), kOk},
+      {rep('a', 65), Length},
+      {"a/+/b", Format},
+      {"a/#", Format},
+      {"#", Format},
+      {"$SYS/broker/uptime", Format},
+      {"a\tb", Format},
+      {sv("a\0b"), Format},
+      {"a\x7f", Format},
+      {"a//b", Format},
+      {"a/", Format},
+  };
+  run_table(rows, [](const std::string& s) { return check_subscribe_topic(s, 64); });
+}
+
+static void test_http_url_table() {
+  const Row rows[] = {
+      {"", kOk},  // empty = not set
+      {"http://10.0.0.5/api/outdoor", kOk},
+      {"https://api.example.org/v1/forecast?lat=1&lon=2&current=t", kOk},
+      {"http://host", kOk},
+      {"https://host:8443/x", kOk},
+      {"https://u:p@host/x", kOk},
+      {"HTTP://host/", Format},
+      {"ftp://host/", Format},
+      {"host/path", Format},
+      {"http://", Format},
+      {"http:///path", Format},
+      {"https://?q=1", Format},
+      {"http://host/a b", Format},
+      {"http://host/\x01", Format},
+      {"http://host/\xc3\xa4", Format},
+      {"https://" + rep('h', 184), kOk},
+      {"https://" + rep('h', 185), Length},
+  };
+  run_table(rows, [](const std::string& s) { return check_http_url(s, 192); });
+}
+
+static void test_json_path_table() {
+  const Row rows[] = {
+      {"", kOk},  // empty = the payload is a bare number
+      {".temperature", kOk},
+      {"temperature", kOk},
+      {".current.temperature_2m", kOk},
+      {".a[0].b", kOk},
+      {"[0]", kOk},
+      {rep('a', 32), kOk},
+      {rep('a', 33), Length},
+      {".", Format},
+      {"..a", Format},
+      {".a[", Format},
+      {".a[x]", Format},
+      {".a b", Format},
+  };
+  run_table(rows, [](const std::string& s) { return check_json_path(s, 32); });
+}
+
 static void test_expand_base_topic() {
   ExpandedTopic out;
   TEST_ASSERT_TRUE(expand_base_topic("e4m/{host}", "hvac-aabbcc", out));
@@ -268,6 +333,9 @@ void run_rules_tests() {
   RUN_TEST(test_host_table);
   RUN_TEST(test_text_table);
   RUN_TEST(test_psk_table);
+  RUN_TEST(test_subscribe_topic_table);
+  RUN_TEST(test_http_url_table);
+  RUN_TEST(test_json_path_table);
   RUN_TEST(test_expand_base_topic);
   RUN_TEST(test_expand_worst_case_fits_and_overflow_is_refused);
 }

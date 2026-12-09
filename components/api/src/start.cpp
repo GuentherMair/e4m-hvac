@@ -119,9 +119,12 @@ bool start(const Deps& d) {
   lock_settings();
   const Limits limits = settings::limits_from(d.settings->unit());
   const bool display_f = d.settings->unit().display_f;
+  const units::TzRule tz{d.settings->net().tz_offset_min,
+                         static_cast<units::Dst>(d.settings->net().tz_dst)};
   unlock_settings();
   rt->snapshot.init(esp_app_get_description()->version, limits);
   rt->snapshot.set_display_f(display_f);
+  rt->snapshot.set_tz(tz);
   rt->snapshot.set_setup(d.net->setup_active());
 #ifdef E4M_BSEC2
   rt->snapshot.set_env_iaq(true);

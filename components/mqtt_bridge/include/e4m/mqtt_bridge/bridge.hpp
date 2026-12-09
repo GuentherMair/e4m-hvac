@@ -33,6 +33,8 @@ enum class ConfigStatus : uint8_t {
   BadHostname,         // fatal
   BadNodeId,           // fatal
   BadDiscoveryPrefix,  // not fatal: discovery is forced off
+  BadOutdoorTopic,     // not fatal: no outdoor input
+  BadOutdoorPath,      // not fatal: no outdoor input
 };
 
 struct Stats {
@@ -45,6 +47,8 @@ struct Stats {
   uint32_t remote_temp_rejected = 0;
   uint32_t sys_set_accepted = 0;
   uint32_t sys_set_rejected = 0;
+  uint32_t outdoor_accepted = 0;
+  uint32_t outdoor_rejected = 0;
   uint32_t publish_failures = 0;
   uint32_t results_dropped = 0;
   uint32_t build_failures = 0;     // a document did not fit its buffer
@@ -128,7 +132,8 @@ class Bridge {
   };
   static constexpr size_t kResultCap = 8;
   static constexpr size_t kPendingIdCap = 16;
-  static constexpr size_t kSubCount = 3;
+  // The fourth (outdoor temperature) only while a topic is configured.
+  static constexpr size_t kSubCount = 4;
 
   // Publishing helpers; false = transport refused (retry later).
   bool send(const Topic& topic, std::string_view payload, uint8_t qos,
@@ -145,6 +150,8 @@ class Bridge {
   void handle_hvac_set(std::string_view payload);
   void handle_remote_temp(std::string_view payload);
   void handle_sys_set(std::string_view payload);
+  void handle_outdoor(std::string_view payload);
+  void configure_outdoor(const MqttConfig& cfg, ConfigStatus& status);
   uint32_t next_cmd_id();
   void remember_id(uint32_t id);
   bool forget_id(uint32_t id);
@@ -180,6 +187,9 @@ class Bridge {
   EntityFeatures features_;
   uint16_t env_interval_s_ = 30;
   std::optional<float> altitude_m_;
+  FixedText<kMaxOutdoorTopic> out_topic_;
+  FixedText<kMaxOutdoorPath> out_path_;
+  bool out_fahrenheit_ = false;
 
   // Link.
   bool connected_ = false;

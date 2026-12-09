@@ -78,6 +78,13 @@ class ConfigBuilder {
     cfg_.sensor_kind = flags.sensor_kind;
     cfg_.bsec2 = flags.bsec2;
     if (e.altitude_m != 0) cfg_.altitude_m = static_cast<float>(e.altitude_m);
+    if (e.out_src == OutdoorSource::Mqtt) {
+      out_topic_.assign(e.out_topic.view());
+      out_path_.assign(e.out_path.view());
+      cfg_.out_topic = out_topic_.view();
+      cfg_.out_path = out_path_.view();
+      cfg_.out_fahrenheit = u.display_f;
+    }
     return cfg_;
   }
 
@@ -112,6 +119,8 @@ class ConfigBuilder {
   net::Text<settings::kPrefixMax> prefix_;
   net::Text<6> node_;
   net::Text<32> fw_;
+  net::Text<settings::kOutTopicMax> out_topic_;
+  net::Text<settings::kJsonPathMax> out_path_;
   MqttConfig cfg_;
 };
 

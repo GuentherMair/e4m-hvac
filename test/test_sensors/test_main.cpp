@@ -10,6 +10,7 @@ int main() {
   UNITY_BEGIN();
   run_derived_tests();
   run_demand_tests();
+  run_demand_outdoor_tests();
   run_fake_i2c_tests();
   run_sht40_tests();
   run_bmp280_tests();

@@ -24,7 +24,8 @@ Reply cfg_put(Rig& rig, const std::string& group, const std::string& body) {
 void test_get_defaults_golden() {
   Rig rig;
   EQ_STR("{\"hostname\":\"hvac-000000\",\"ssid\":\"\",\"psk_set\":false,"
-         "\"ntp_server\":\"pool.ntp.org\"}",
+         "\"ntp_server\":\"pool.ntp.org\",\"tz_offset_min\":0,"
+         "\"tz_dst\":\"none\"}",
          cfg_get(rig, "net").body);
   EQ_STR("{\"host\":\"\",\"port\":1883,\"user\":\"\",\"password_set\":false,"
          "\"base_topic\":\"e4m/{host}\",\"discovery\":true,"
@@ -36,7 +37,8 @@ void test_get_defaults_golden() {
          cfg_get(rig, "unit").body);
   EQ_STR("{\"temp_offset_c\":0.0,\"altitude_m\":0,\"vent_iaq_on\":150,"
          "\"vent_iaq_off\":100,\"vent_rh_on\":60,\"vent_rh_off\":53,"
-         "\"humid_rh_on\":37,\"humid_rh_off\":44,\"demand_dwell_s\":900}",
+         "\"humid_rh_on\":37,\"humid_rh_off\":44,\"demand_dwell_s\":900,"
+         "\"out_src\":\"none\",\"out_topic\":\"\",\"out_url\":\"\",\"out_path\":\".temperature\",\"out_poll_min\":10,\"out_max_age_min\":120,\"wall_factor_pct\":70,\"season_on\":false,\"winter_from\":11,\"winter_to\":3}",
          cfg_get(rig, "env").body);
   const Reply a = cfg_get(rig, "net");
   TEST_ASSERT_EQUAL_UINT16(200, a.status);
@@ -68,7 +70,8 @@ void test_net_put_sets_values_and_hides_the_psk() {
       "\"ntp_server\":\"time.example.org\"}");
   TEST_ASSERT_EQUAL_UINT16(200, a.status);
   EQ_STR("{\"hostname\":\"unit-1\",\"ssid\":\"Home Net\",\"psk_set\":true,"
-         "\"ntp_server\":\"time.example.org\"}",
+         "\"ntp_server\":\"time.example.org\",\"tz_offset_min\":0,"
+         "\"tz_dst\":\"none\"}",
          a.body);
   EQ_STR("wifi-secret-123", rig.settings.net().psk.view());
   TEST_ASSERT_EQUAL_UINT(1, rig.changes.count(ConfigGroup::Net));
@@ -160,7 +163,8 @@ void test_unit_and_env_put() {
   TEST_ASSERT_EQUAL_UINT16(200, a.status);
   EQ_STR("{\"temp_offset_c\":-1.5,\"altitude_m\":420,\"vent_iaq_on\":150,"
          "\"vent_iaq_off\":100,\"vent_rh_on\":60,\"vent_rh_off\":53,"
-         "\"humid_rh_on\":37,\"humid_rh_off\":44,\"demand_dwell_s\":900}",
+         "\"humid_rh_on\":37,\"humid_rh_off\":44,\"demand_dwell_s\":900,"
+         "\"out_src\":\"none\",\"out_topic\":\"\",\"out_url\":\"\",\"out_path\":\".temperature\",\"out_poll_min\":10,\"out_max_age_min\":120,\"wall_factor_pct\":70,\"season_on\":false,\"winter_from\":11,\"winter_to\":3}",
          a.body);
   TEST_ASSERT_EQUAL_UINT(1, rig.changes.count(ConfigGroup::Unit));
   TEST_ASSERT_EQUAL_UINT(1, rig.changes.count(ConfigGroup::Env));
@@ -171,7 +175,8 @@ void test_env_demand_fields_round_trip() {
   const char* all =
       "{\"temp_offset_c\":0.0,\"altitude_m\":0,\"vent_iaq_on\":200,"
       "\"vent_iaq_off\":180,\"vent_rh_on\":70,\"vent_rh_off\":55,"
-      "\"humid_rh_on\":30,\"humid_rh_off\":45,\"demand_dwell_s\":0}";
+      "\"humid_rh_on\":30,\"humid_rh_off\":45,\"demand_dwell_s\":0,"
+      "\"out_src\":\"none\",\"out_topic\":\"\",\"out_url\":\"\",\"out_path\":\".temperature\",\"out_poll_min\":10,\"out_max_age_min\":120,\"wall_factor_pct\":70,\"season_on\":false,\"winter_from\":11,\"winter_to\":3}";
   Reply a = cfg_put(rig, "env", all);
   TEST_ASSERT_EQUAL_UINT16(200, a.status);
   EQ_STR(all, a.body);
@@ -322,6 +327,123 @@ void test_validation_errors_carry_code_and_field() {
   }
 }
 
+void test_env_outdoor_fields_round_trip() {
+  Rig rig;
+  const char* all =
+      "{\"temp_offset_c\":0.0,\"altitude_m\":0,\"vent_iaq_on\":150,"
+      "\"vent_iaq_off\":100,\"vent_rh_on\":60,\"vent_rh_off\":53,"
+      "\"humid_rh_on\":37,\"humid_rh_off\":44,\"demand_dwell_s\":900,"
+      "\"out_src\":\"rest\",\"out_topic\":\"zigbee2mqtt/Garten Sensor\","
+      "\"out_url\":\"https://api.example.org/v1/forecast?current=t\","
+      "\"out_path\":\".current.t\",\"out_poll_min\":15,"
+      "\"out_max_age_min\":0,\"wall_factor_pct\":60,\"season_on\":true,"
+      "\"winter_from\":5,\"winter_to\":9}";
+  Reply a = cfg_put(rig, "env", all);
+  TEST_ASSERT_EQUAL_UINT16(200, a.status);
+  EQ_STR(all, a.body);
+  EQ_STR(all, cfg_get(rig, "env").body);
+  const settings::EnvSettings& e = rig.settings.env();
+  TEST_ASSERT_TRUE(e.out_src == OutdoorSource::Rest);
+  EQ_STR("https://api.example.org/v1/forecast?current=t", e.out_url.view());
+  EQ_STR(".current.t", e.out_path.view());
+  TEST_ASSERT_EQUAL_UINT16(15, e.out_poll_min);
+  TEST_ASSERT_EQUAL_UINT16(0, e.out_max_age_min);
+  TEST_ASSERT_TRUE(e.season_on);
+  // A partial patch keeps the rest, strings included.
+  a = cfg_put(rig, "env", "{\"out_src\":\"mqtt\"}");
+  TEST_ASSERT_EQUAL_UINT16(200, a.status);
+  EQ_STR("https://api.example.org/v1/forecast?current=t",
+         rig.settings.env().out_url.view());
+  TEST_ASSERT_TRUE(rig.settings.env().out_src == OutdoorSource::Mqtt);
+  TEST_ASSERT_EQUAL_UINT(2, rig.changes.count(ConfigGroup::Env));
+}
+
+void test_the_longest_url_and_topic_fit_the_request() {
+  Rig rig;
+  const std::string url = "https://" + std::string(184, 'h');
+  const std::string topic(64, 't');
+  const std::string path(32, 'p');
+  const Reply a = cfg_put(
+      rig, "env",
+      "{\"out_src\":\"rest\",\"out_url\":\"" + url + "\",\"out_topic\":\"" +
+          topic + "\",\"out_path\":\"" + path + "\"}");
+  TEST_ASSERT_EQUAL_UINT16(200, a.status);
+  EQ_STR(url, rig.settings.env().out_url.view());
+  EQ_STR(topic, rig.settings.env().out_topic.view());
+  EQ_STR(path, rig.settings.env().out_path.view());
+  // One byte more is a length error, not a decoding failure.
+  Rig over;
+  const Reply b = cfg_put(
+      over, "env",
+      "{\"out_url\":\"https://" + std::string(185, 'h') + "\"}");
+  TEST_ASSERT_EQUAL_UINT16(400, b.status);
+  EQ_STR("length", b.err());
+  EQ_STR("out_url", b.field());
+  // Far beyond the buffer is refused as well.
+  Rig huge;
+  const Reply c = cfg_put(
+      huge, "env", "{\"out_url\":\"https://" + std::string(400, 'h') + "\"}");
+  TEST_ASSERT_EQUAL_UINT16(400, c.status);
+  EQ_STR("out_url", c.field());
+  TEST_ASSERT_EQUAL_UINT(0, huge.changes.count());
+}
+
+void test_net_time_zone_round_trip() {
+  Rig rig;
+  const Reply a = cfg_put(rig, "net",
+                          "{\"tz_offset_min\":-345,\"tz_dst\":\"us\"}");
+  TEST_ASSERT_EQUAL_UINT16(200, a.status);
+  EQ_STR("{\"hostname\":\"hvac-000000\",\"ssid\":\"\",\"psk_set\":false,"
+         "\"ntp_server\":\"pool.ntp.org\",\"tz_offset_min\":-345,"
+         "\"tz_dst\":\"us\"}",
+         a.body);
+  TEST_ASSERT_EQUAL_INT16(-345, rig.settings.net().tz_offset_min);
+  TEST_ASSERT_EQUAL_UINT8(2, rig.settings.net().tz_dst);
+  for (const char* t : {"none", "eu", "us", "au", "nz"}) {
+    const Reply b = cfg_put(rig, "net",
+                            std::string("{\"tz_dst\":\"") + t + "\"}");
+    TEST_ASSERT_EQUAL_UINT16(200, b.status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(b.body.c_str(), (std::string("\"tz_dst\":\"") + t + "\"").c_str()));
+  }
+}
+
+void test_outdoor_and_time_zone_errors_name_the_field() {
+  const Bad cases[] = {
+      {"env", "{\"out_src\":\"cloud\"}", 400, "invalid", "out_src"},
+      {"env", "{\"out_src\":1}", 400, "invalid", "out_src"},
+      {"env", "{\"out_src\":\"mqtt\"}", 400, "invalid", "out_topic"},
+      {"env", "{\"out_src\":\"rest\"}", 400, "invalid", "out_url"},
+      {"env", "{\"out_topic\":\"a/+\"}", 400, "format", "out_topic"},
+      {"env", "{\"out_url\":\"ftp://h/x\"}", 400, "format", "out_url"},
+      {"env", "{\"out_path\":\".a[\"}", 400, "format", "out_path"},
+      {"env", "{\"out_poll_min\":0}", 400, "range", "out_poll_min"},
+      {"env", "{\"out_poll_min\":1441}", 400, "range", "out_poll_min"},
+      {"env", "{\"out_max_age_min\":1441}", 400, "range", "out_max_age_min"},
+      {"env", "{\"wall_factor_pct\":49}", 400, "range", "wall_factor_pct"},
+      {"env", "{\"wall_factor_pct\":96}", 400, "range", "wall_factor_pct"},
+      {"env", "{\"winter_from\":0}", 400, "range", "winter_from"},
+      {"env", "{\"winter_to\":13}", 400, "range", "winter_to"},
+      {"env", "{\"season_on\":1}", 400, "invalid", "season_on"},
+      {"env", "{\"out_url\":null}", 400, "invalid", "out_url"},
+      {"net", "{\"tz_offset_min\":841}", 400, "range", "tz_offset_min"},
+      {"net", "{\"tz_offset_min\":-721}", 400, "range", "tz_offset_min"},
+      {"net", "{\"tz_offset_min\":10}", 400, "format", "tz_offset_min"},
+      {"net", "{\"tz_offset_min\":60.5}", 400, "invalid", "tz_offset_min"},
+      {"net", "{\"tz_dst\":\"eu \"}", 400, "invalid", "tz_dst"},
+      {"net", "{\"tz_dst\":2}", 400, "invalid", "tz_dst"},
+  };
+  for (const Bad& c : cases) {
+    Rig rig;
+    const Reply a = cfg_put(rig, c.group, c.body);
+    const std::string what = std::string(c.group) + " " + c.body;
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(c.status, a.status, what.c_str());
+    EQ_STR(c.code, a.err());
+    EQ_STR(c.field, a.field());
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, rig.changes.count(), what.c_str());
+  }
+}
+
 void test_one_bad_field_rejects_the_whole_patch() {
   Rig rig;
   const unsigned base = rig.store.writes();
@@ -393,6 +515,10 @@ void run_config_tests() {
   RUN_TEST(test_mqtt_put_and_secret_semantics);
   RUN_TEST(test_unit_and_env_put);
   RUN_TEST(test_env_demand_fields_round_trip);
+  RUN_TEST(test_env_outdoor_fields_round_trip);
+  RUN_TEST(test_the_longest_url_and_topic_fit_the_request);
+  RUN_TEST(test_net_time_zone_round_trip);
+  RUN_TEST(test_outdoor_and_time_zone_errors_name_the_field);
   RUN_TEST(test_validation_errors_carry_code_and_field);
   RUN_TEST(test_one_bad_field_rejects_the_whole_patch);
   RUN_TEST(test_failed_parse_of_a_later_field_stores_nothing);

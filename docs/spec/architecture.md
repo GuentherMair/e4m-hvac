@@ -48,13 +48,14 @@ documents the mechanism in `docs/spec/testing.md`.
 | `app_events` | event ids + POD payloads | `esp_event` loop wrapper |
 | `cn105` | frame builder, stream decoder, checksum, value maps | - |
 | `hvac` | connect/poll/command state machine, validation | UART actor, `esp_timer` |
-| `units` | C/F conversion, clamping | - |
+| `units` | C/F conversion, clamping, local time (UTC offset, DST rules) | - |
 | `settings` | schema, defaults, validation, (de)serialise | NVS `IStore` |
 | `auth` | password hash/verify, session table, CSRF rule, lockout | mbedtls `ICrypto`, `esp_random` |
 | `api` | routes: request -> response as pure functions | `esp_http_server`, SSE, static assets |
 | `mqtt_bridge` | topics, payload codec, HA discovery builder | `esp-mqtt` |
 | `net` | STA/AP state machine, backoff, setup window | Wi-Fi, DNS captive, mDNS, scan |
-| `sensors` | `IEnvSensor`, compensation math, sample scheduling | I2C driver, BME688/BSEC2 |
+| `sensors` | `IEnvSensor`, compensation math, sample scheduling, demand flags | I2C driver, BME688/BSEC2 |
+| `outdoor` | outdoor temperature parser, poll back-off | REST poller task (`esp_http_client`, TLS) |
 | `logbus` | ring buffer, redaction, level filter | `esp_log` hook, SSE sink |
 | `ui_button` | debounce + long-press detector | GPIO ISR, `esp_timer` |
 | `status_led` | state -> colour/pattern | `led_strip` (RMT) |
@@ -65,13 +66,14 @@ Dependency rule: `X/core` may depend on `app_events` headers and `units`;
 glue may depend on its own `core` plus `settings`/`app_events`. No cycles.
 
 ## Runtime model
-- Dedicated **app event loop** (own task, prio 5, 4 KB) separate from the
+- Dedicated **app event loop** (own task, prio 5, 4.5 KB) separate from the
   system loop used by Wi-Fi/IP. Handlers must not block.
 - Tasks (priorities relative; final numbers live in `components/board/include/e4m/rtos.hpp`):
   | Task | Why | Notes |
   |---|---|---|
   | `hvac` | UART event queue + command queue + timer ticks | actor, highest app prio, pinned to core 1 |
   | `sensors` | I2C sampling, BSEC2 call schedule | sleeps until next due time |
+  | `outdoor` | REST poll of the outdoor temperature | exists only while `env.out_src` is `rest` (created at boot or by a config change, ends itself when switched off); 8 KB stack for TLS, lowest app prio |
   | `app_evt` | app event loop | |
   | `httpd`, `mqtt`, Wi-Fi/lwIP | IDF-owned | tune stack sizes only |
   | LED / button | `esp_timer` callbacks, no dedicated task unless RMT needs one | |
@@ -100,7 +102,7 @@ glue may depend on its own `core` plus `settings`/`app_events`. No cycles.
   (`nvs_flash_deinit`, `nvs_flash_erase`, `nvs_flash_init`); only a success
   reboots. If all fail the device keeps running, posts
   `SYS_FACTORY_RESET_FAILED` (LED: latched Error) and accepts a new request.
-- Constants: bus queue 64, subscriber slots 32 (>= 4 free, `check.sh` guard
+- Constants: bus queue 16, subscriber slots 32 (>= 4 free, `check.sh` guard
   counting `bus::subscribe(` sites), critical post wait 100 ms, safe mode
   after 3 failed boots, stable window 30 s, reboot minimum delay 500 ms.
 
@@ -126,6 +128,15 @@ only and not translated.
 | Bus subscriber slots free at boot | >= 4 of 32 (worst case = pending-verify image) |
 | Event handler latency | < 1 ms (assert in debug builds) |
 
+The heap rows were measured before the outdoor REST source existed. Without
+it the board shows 150.3 KB free 75 s after boot (STA, MQTT, one SSE client);
+the outdoor task and its 8 KB stack exist only while the REST source is
+selected. First HTTPS poll, measured on a test unit (public open-data server, no SSE
+client): free heap 150.2 KB before, a dip to 112.3 KB during the handshake
+(largest block 86 KB), then a steady 139.5 KB with the source selected, 10.7 KB
+less than without it. The task's stack never used 4552 of 8192 B. One server
+and certificate chain only; other chains may need more.
+
 ## Coding rules
 - Namespace `e4m::<component>`; files `snake_case.{hpp,cpp}`; no `using namespace` in headers.
 - `-Wall -Wextra -Werror` on our code; clang-tidy clean where practical.
@@ -144,7 +155,7 @@ the split explicit from day one; do NOT build a second firmware now.
 | Layer | Components | Rule |
 |---|---|---|
 | Platform (generic) | `app_events` (core), `settings` (engine), `auth`, `api` (router/SSE engine), `mqtt_bridge` (client, availability, discovery engine), `net`, `logbus`, `ota`, `system`, `ui_button`, `status_led`, web build tool | No HVAC or sensor knowledge. No product headers. |
-| Product (this firmware) | `cn105`, `hvac`, `sensors`, product settings groups, product routes, product MQTT topics, product discovery entities, SPA views | May depend on platform; never the reverse. |
+| Product (this firmware) | `cn105`, `hvac`, `sensors`, `outdoor`, product settings groups, product routes, product MQTT topics, product discovery entities, SPA views | May depend on platform; never the reverse. |
 
 Seams (small registries, pure, unit-tested; the platform calls them, the
 product fills them in `main/`):

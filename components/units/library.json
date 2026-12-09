@@ -6,5 +6,11 @@
   "build": {
     "srcDir": "core",
     "includeDir": "include"
-  }
+  },
+  "dependencies": [
+    {
+      "name": "e4m_app_events",
+      "version": "*"
+    }
+  ]
 }

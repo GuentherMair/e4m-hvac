@@ -2,6 +2,7 @@
 
 #include "e4m/sensors/demand.hpp"
 #include "e4m/types.hpp"
+#include "e4m/units/local_time.hpp"
 
 namespace e4m::sensors {
 
@@ -9,12 +10,17 @@ struct EnvSettingsView {
   float temp_offset_c = 0.0f;  // -10..+10
   float altitude_m = 0.0f;     // -500..+5000
   DemandThresholds demand;
+  units::TzRule tz;  // turns the wall clock into the month for the season
 };
 
 constexpr float kTempOffsetMinC = -10.0f;
 constexpr float kTempOffsetMaxC = 10.0f;
 constexpr float kAltitudeMinM = -500.0f;
 constexpr float kAltitudeMaxM = 5000.0f;
+
+// Magnus saturation vapour pressure over water; NaN for a non-finite or
+// absurd (below -100 C, above 100 C) temperature.
+float saturation_vapor_pressure_hpa(float t_c);
 
 // Magnus. Valid for -45..60 C and RH 1..100, otherwise (or non-finite) NaN.
 float dew_point_c(float t_c, float rh_pct);

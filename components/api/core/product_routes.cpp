@@ -50,7 +50,7 @@ struct UnitConfig {
 struct EnvConfig {
   using Codec = settings::EnvCodec;
 
-  static bool parse(const json::Value& o, Scratch&, Codec::Patch& p,
+  static bool parse(const json::Value& o, Scratch& s, Codec::Patch& p,
                     Fail& f) {
     return read_opt_float(o, "temp_offset_c", p.temp_offset_c, f) &&
            read_opt_int32(o, "altitude_m", p.altitude_m, f) &&
@@ -60,7 +60,18 @@ struct EnvConfig {
            read_opt_int32(o, "vent_rh_off", p.vent_rh_off, f) &&
            read_opt_int32(o, "humid_rh_on", p.humid_rh_on, f) &&
            read_opt_int32(o, "humid_rh_off", p.humid_rh_off, f) &&
-           read_opt_int32(o, "demand_dwell_s", p.demand_dwell_s, f);
+           read_opt_int32(o, "demand_dwell_s", p.demand_dwell_s, f) &&
+           read_opt_token(o, "out_src", s, parse_outdoor_source, p.out_src,
+                          f) &&
+           read_opt_string(o, "out_topic", s, p.out_topic, f) &&
+           read_opt_long_string(o, "out_url", s, p.out_url, f) &&
+           read_opt_string(o, "out_path", s, p.out_path, f) &&
+           read_opt_int32(o, "out_poll_min", p.out_poll_min, f) &&
+           read_opt_int32(o, "out_max_age_min", p.out_max_age_min, f) &&
+           read_opt_int32(o, "wall_factor_pct", p.wall_factor_pct, f) &&
+           read_opt_bool(o, "season_on", p.season_on, f) &&
+           read_opt_int32(o, "winter_from", p.winter_from, f) &&
+           read_opt_int32(o, "winter_to", p.winter_to, f);
   }
 
   static void write(json::Writer& w, const settings::EnvPublic& v) {
@@ -77,6 +88,16 @@ struct EnvConfig {
     num("humid_rh_on", v.humid_rh_on);
     num("humid_rh_off", v.humid_rh_off);
     num("demand_dwell_s", v.demand_dwell_s);
+    w.key("out_src").value(to_token(v.out_src));
+    w.key("out_topic").value(v.out_topic.view());
+    w.key("out_url").value(v.out_url.view());
+    w.key("out_path").value(v.out_path.view());
+    num("out_poll_min", v.out_poll_min);
+    num("out_max_age_min", v.out_max_age_min);
+    num("wall_factor_pct", v.wall_factor_pct);
+    w.key("season_on").value(v.season_on);
+    num("winter_from", v.winter_from);
+    num("winter_to", v.winter_to);
     w.end_object();
   }
 };

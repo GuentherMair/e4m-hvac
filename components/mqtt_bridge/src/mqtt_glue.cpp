@@ -157,6 +157,7 @@ class MqttGlue final : public ITransport, public ICommandSink, public ISysInfo {
   // ICommandSink (bridge task)
   void submit_hvac(const HvacSetCmd& cmd) override;
   void submit_remote_temp(const RemoteTempCmd& cmd) override;
+  void submit_outdoor_temp(const OutdoorTempCmd& cmd) override;
   void request_reboot() override;
   void set_debug(std::optional<bool> mqtt_log,
                  std::optional<bool> packets) override;
@@ -428,6 +429,12 @@ void MqttGlue::submit_hvac(const HvacSetCmd& cmd) {
 void MqttGlue::submit_remote_temp(const RemoteTempCmd& cmd) {
   if (!bus::post(CmdEvent::RemoteTemp, cmd, kPostWaitMs)) {
     ESP_LOGW(kTag, "remote temp not delivered (bus full)");
+  }
+}
+
+void MqttGlue::submit_outdoor_temp(const OutdoorTempCmd& cmd) {
+  if (!bus::post(CmdEvent::OutdoorTemp, cmd, kPostWaitMs)) {
+    ESP_LOGW(kTag, "outdoor temperature not delivered (bus full)");
   }
 }
 

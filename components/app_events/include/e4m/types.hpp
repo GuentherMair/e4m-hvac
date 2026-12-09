@@ -69,6 +69,9 @@ enum class CmdReason : uint8_t {
 
 enum class SensorKind : uint8_t { None, Bme688, Env4 };
 
+// Where the outdoor temperature for the ventilate flag comes from.
+enum class OutdoorSource : uint8_t { None, Mqtt, Rest };
+
 // Measured, BSEC2 and derived values. NaN / 0xFF = not available.
 struct EnvReading {
   float t_c = kNaN;
@@ -82,6 +85,8 @@ struct EnvReading {
   float gas_pct = kNaN;
   float dew_point_c = kNaN;
   float abs_humidity_gm3 = kNaN;
+  // Outdoor temperature in use for the ventilate flag; NaN = none or stale.
+  float outdoor_c = kNaN;
   uint8_t iaq_accuracy = 0xFF;
   bool valid_climate = false;
   bool valid_iaq = false;

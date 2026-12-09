@@ -19,6 +19,9 @@ constexpr size_t kHostMax = 64;
 constexpr size_t kCredentialMax = 64;
 constexpr size_t kBaseTopicMax = 64;
 constexpr size_t kPrefixMax = 32;
+constexpr size_t kOutTopicMax = 64;
+constexpr size_t kUrlMax = 192;
+constexpr size_t kJsonPathMax = 32;
 // One `{host}` is allowed, so the longest expansion is 64 - 6 + 32.
 constexpr size_t kExpandedTopicMax = 96;
 
@@ -43,6 +46,16 @@ Check check_host(std::string_view s, size_t max);
 
 // Free text <= max without control characters (UTF-8 allowed). Empty valid.
 Check check_text(std::string_view s, size_t max);
+
+// A concrete topic to subscribe to: no wildcards, control characters, `$`
+// start or empty levels (spaces and UTF-8 are fine). Empty is valid.
+Check check_subscribe_topic(std::string_view s, size_t max);
+
+// `http://` or `https://` plus a host, printable ASCII only. Empty is valid.
+Check check_http_url(std::string_view s, size_t max);
+
+// A json::find_path path of <= max bytes. Empty is valid (a bare number).
+Check check_json_path(std::string_view s, size_t max);
 
 // Wi-Fi passphrase: empty (open network) or 8..63 printable ASCII.
 Check check_psk(std::string_view s);

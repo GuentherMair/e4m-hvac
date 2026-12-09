@@ -17,7 +17,8 @@ struct EnvReading { float t_c, rh_pct, p_pa, gas_ohm, iaq, static_iaq,
                     co2eq_ppm, bvoc_ppm, gas_pct, dew_point_c,
                     abs_humidity_gm3; uint8_t iaq_accuracy;
                     bool valid_climate, valid_iaq;
-                    int8_t ventilate, humidify; uint64_t at_us; }
+                    int8_t ventilate, humidify; float outdoor_c;
+                    uint64_t at_us; }
 // NaN / 0xFF / -1 = not available for this sensor or not yet valid
 struct IEnvSensor { kind(); begin(); optional<EnvReading> poll(now_us);
                     uint64_t next_due_us(); }
@@ -83,8 +84,12 @@ is `static_iaq`, else `iaq`, and counts only while `valid_iaq`.
 
 | Flag | Turns ON when | Turns OFF when |
 |---|---|---|
-| `ventilate` | `iaq >= vent_iaq_on` or `rh >= vent_rh_on` | (`iaq <= vent_iaq_off` or no usable IAQ) and `rh <= vent_rh_off` |
+| `ventilate` | `iaq >= vent_iaq_on` or `rh >= on` (below) | (`iaq <= vent_iaq_off` or no usable IAQ) and (`rh <= off` or humidity not allowed) |
 | `humidify` | `rh <= humid_rh_on` | `rh >= humid_rh_off` |
+
+`on` and `off` are the humidity limits of `ventilate`; "humidity not allowed"
+means no limits are in force, see "Humidity limits for `ventilate`". IAQ
+switches the flag on its own, whatever the outdoor feed or the season say.
 
 - The condition must hold on every reading for `demand_dwell_s` (both
   directions, 0 = at once). Anything else keeps the state and restarts the
@@ -106,7 +111,51 @@ is `static_iaq`, else `iaq`, and counts only while `valid_iaq`.
 | `humid_rh_on` / `humid_rh_off` | 37 / 44 % |
 | `demand_dwell_s` | 900 s |
 
-The flags are INDOOR-only. A consumer must still compare outdoor conditions
-before ventilating, for humidity in particular the absolute humidity: outside
-air that holds more water than inside air (`abs_humidity`) makes the room
-wetter.
+## Humidity limits for `ventilate`
+Humidity alone only matters where it can cause damage: cold, damp walls in
+winter. So humidity switches `ventilate` in exactly one of three ways,
+chosen by `env.out_src` and `env.season_on`:
+
+| Setup | Humidity switches `ventilate` |
+|---|---|
+| `out_src` is `mqtt` or `rest` | only while the outdoor value is fresh (`out_max_age_min`, 0 = never stale) and the outdoor temperature is below the indoor dew point; limits follow the mould model |
+| `out_src` is `none`, `season_on` set | only inside the winter months (`winter_from`..`winter_to`, inclusive, wrapping over New Year), with the fixed `vent_rh_on` / `vent_rh_off` |
+| `out_src` is `none`, `season_on` off (default) | never |
+
+With an outdoor source, a missing or stale value means "humidity does not
+switch the flag" (it never falls back to the season). A running `ventilate`
+then ends on IAQ alone. A reply that cannot be used (error, bad JSON, wrong
+path, out of range) is dropped and the previous value ages normally. `EnvReading.outdoor_c` carries the fresh
+value (NaN otherwise) to the API and the web UI.
+
+Mould model: the coldest wall is assumed at `T_wall = T_out + f (T_in - T_out)`
+with `f = wall_factor_pct / 100` (default 0.70; a higher value means better
+insulation or a wall far from the outside). Mould grows at 80 % RH at the
+wall, so the room limit is `on = 80 % * es(T_wall) / es(T_in)`, clamped to
+45 %..`vent_rh_on`; `off = on - (vent_rh_on - vent_rh_off)`. The gate "outdoor
+below indoor dew point" keeps the flag off when outdoor air holds more water
+than the room, where ventilating would make it wetter.
+
+Outdoor input (`components/outdoor`, `mqtt.md`):
+- MQTT: the payload of `out_topic`; retained messages are ignored.
+- REST: `GET out_url` every `out_poll_min`, `http` or `https` (up to 3
+  redirects). The poller task exists only while `out_src` is `rest`. TLS waits for a valid clock and checks the server certificate
+  against the ESP-IDF certificate bundle. After an error the next try comes
+  after 30 s, doubling up to the poll interval.
+- Both read `out_path` from the JSON (empty = bare number). The unit is
+  Fahrenheit when `unit.display_f` is set, else Celsius. Values outside
+  -50..60 C are dropped.
+- Changing `out_src` forgets the last value.
+
+**Season fallback limits.** The season is a calendar guess, not a weather
+measurement. A warm spell inside the winter months still allows humidity to
+switch the flag, a cold spell outside them does not, and there is no
+hemisphere setting: the user picks the months (a southern site chooses
+`winter_from` 5 .. `winter_to` 9, a mountain site longer periods). With an
+outdoor source none of this applies. The date comes from the local time
+(`net.tz_*`); without a valid clock humidity never switches the flag.
+
+The flags are INDOOR-based. Without an outdoor source a consumer must still
+compare outdoor conditions before ventilating, for humidity in particular the
+absolute humidity: outside air that holds more water than inside air
+(`abs_humidity`) makes the room wetter.

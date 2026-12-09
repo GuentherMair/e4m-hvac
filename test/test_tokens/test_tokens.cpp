@@ -174,6 +174,23 @@ void test_out_of_range_enum_has_no_token() {
   TEST_ASSERT_TRUE(to_token(static_cast<WideVane>(9)).empty());
 }
 
+void test_outdoor_source_tokens() {
+  TEST_ASSERT_EQUAL_STRING("none", std::string(to_token(OutdoorSource::None)).c_str());
+  TEST_ASSERT_EQUAL_STRING("mqtt", std::string(to_token(OutdoorSource::Mqtt)).c_str());
+  TEST_ASSERT_EQUAL_STRING("rest", std::string(to_token(OutdoorSource::Rest)).c_str());
+  TEST_ASSERT_TRUE(to_token(static_cast<OutdoorSource>(3)).empty());
+  for (OutdoorSource s : {OutdoorSource::None, OutdoorSource::Mqtt,
+                          OutdoorSource::Rest}) {
+    TEST_ASSERT_TRUE(parse_outdoor_source(to_token(s)) == s);
+  }
+  TEST_ASSERT_TRUE(parse_outdoor_source("REST") == OutdoorSource::Rest);
+  for (const char* bad : {"", "re", "rest ", "http", "0"}) {
+    TEST_ASSERT_FALSE(parse_outdoor_source(std::string_view(bad)).has_value());
+  }
+  TEST_ASSERT_FALSE(
+      parse_outdoor_source(std::string_view("none\0x", 6)).has_value());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_power_round_trip);
@@ -188,5 +205,6 @@ int main() {
   RUN_TEST(test_embedded_nul_rejected);
   RUN_TEST(test_partial_and_cross_type_rejected);
   RUN_TEST(test_out_of_range_enum_has_no_token);
+  RUN_TEST(test_outdoor_source_tokens);
   return UNITY_END();
 }

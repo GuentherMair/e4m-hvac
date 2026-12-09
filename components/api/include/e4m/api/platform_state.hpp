@@ -27,6 +27,10 @@ struct SysSnapshot {
   uint32_t heap_free = 0;
   bool setup = false;
   OtaState ota = OtaState::Idle;
+  // Wall clock; 0 until the time is set. The offset includes daylight
+  // saving, so epoch + offset is the local time.
+  int64_t epoch_s = 0;
+  int16_t utc_offset_min = 0;
 };
 
 std::string_view ota_token(OtaState s);

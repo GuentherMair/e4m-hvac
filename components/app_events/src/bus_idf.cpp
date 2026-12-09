@@ -4,6 +4,8 @@
 
 #include "e4m/bus.hpp"
 #include "e4m/bus_capacity.hpp"
+#include "e4m/bus_inflight.hpp"
+#include "e4m/bus_latest.hpp"
 #include "e4m/bus_stats.hpp"
 #include "e4m/rtos.hpp"
 #include "esp_event.h"
@@ -16,6 +18,7 @@
 // IDF implementation of e4m/bus.hpp: one dedicated esp_event loop with its
 // own task, one esp_event base per bus::Base. esp_event hands handlers no
 // payload size, so every payload travels behind a one byte length prefix.
+// Latest-value ids (bus_latest.hpp) keep their payload in a slot instead.
 namespace e4m::bus {
 namespace {
 
@@ -51,6 +54,12 @@ struct Subscription {
   void* ctx = nullptr;
 };
 
+struct SpinLock {
+  portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+  void enter() { portENTER_CRITICAL(&mux); }
+  void exit() { portEXIT_CRITICAL(&mux); }
+};
+
 enum State : int { kUninit, kBusy, kReady };
 
 std::atomic<int> g_state{kUninit};
@@ -60,10 +69,15 @@ SemaphoreHandle_t g_mutex = nullptr;  // guards g_subs/g_sub_count writes
 Subscription g_subs[kMaxSubscribers];
 std::atomic<uint32_t> g_sub_count{0};  // written under g_mutex
 
+Inflight g_inflight;
+SpinLock g_latest_lock;
+LatestStore<SpinLock> g_latest(g_latest_lock);
+// Off when the dequeue hook could not be registered: without it a pending
+// flag might never clear, so every event then travels with its payload.
+std::atomic<bool> g_latest_on{false};
 std::atomic<uint32_t> g_posted{0};
 std::atomic<uint32_t> g_dropped{0};
 std::atomic<uint32_t> g_slowest_us{0};
-std::atomic<TaskHandle_t> g_loop_task{nullptr};  // set by the first dispatch
 int64_t g_slow_logged_us = -kSlowLogGapUs;       // loop task only
 
 // The post path never logs (it may run on any task, with locks held):
@@ -91,15 +105,43 @@ void note_latency(const Subscription& sub, esp_event_base_t base, int32_t id,
   }
 }
 
+// Index of one of our esp_event bases (= bus::Base), kBaseCount if foreign.
+size_t base_index(esp_event_base_t base) {
+  size_t b = 0;
+  while (b < kBaseCount && kBases[b] != base) ++b;
+  return b;
+}
+
+// Heap bytes esp_event holds for a payload: our length byte plus the data.
+uint32_t payload_bytes(size_t size) {
+  return size != 0 ? static_cast<uint32_t>(size + 1) : 0;
+}
+
+// Loop-level handler: it sits in the first loop node, so it runs before
+// every subscriber, once per event. Takes the event out of the in-flight
+// count; esp_event's own cleanup events carry a base that is not ours.
+void on_dequeue(void*, esp_event_base_t base, int32_t id, void* data) {
+  const size_t b = base_index(base);
+  if (b == kBaseCount) return;
+  const uint32_t bytes =
+      data != nullptr
+          ? payload_bytes(static_cast<const uint8_t*>(data)[0])
+          : 0;
+  g_inflight.leave(bytes);
+  // A notification nobody takes (no subscriber on its base yet) must not
+  // leave its flag set.
+  g_latest.clear_pending(static_cast<Base>(b), id);
+}
+
 void dispatch(void* arg, esp_event_base_t base, int32_t id, void* data) {
   const auto* sub = static_cast<const Subscription*>(arg);
-  if (g_loop_task.load(std::memory_order_relaxed) == nullptr) {
-    g_loop_task.store(xTaskGetCurrentTaskHandle(), std::memory_order_relaxed);
-  }
   // Copy out: handlers get aligned bytes and cannot see the loop's buffer.
+  // A latest-value notification has no data: the value comes from its slot.
   alignas(8) uint8_t payload[kMaxEventPayload];
   size_t size = 0;
-  if (data != nullptr) {
+  if (data == nullptr) {
+    g_latest.take(static_cast<Base>(base_index(base)), id, payload, size);
+  } else {
     const auto* env = static_cast<const uint8_t*>(data);
     size = env[0] > kMaxEventPayload ? kMaxEventPayload : env[0];
     std::memcpy(payload, env + 1, size);
@@ -132,6 +174,16 @@ bool init() {
     g_state.store(kUninit, std::memory_order_release);
     return false;
   }
+  // Must be the first registration: loop-level handlers of the first loop
+  // node run before the base-level subscribers.
+  const esp_err_t reg = esp_event_handler_instance_register_with(
+      g_loop, ESP_EVENT_ANY_BASE, ESP_EVENT_ANY_ID, &on_dequeue, nullptr,
+      nullptr);
+  if (reg == ESP_OK) {
+    g_latest_on.store(true, std::memory_order_release);
+  } else {
+    ESP_LOGW(kTag, "counters and coalescing off: %s", esp_err_to_name(reg));
+  }
   g_mutex = xSemaphoreCreateMutexStatic(&g_mutex_storage);
   g_state.store(kReady, std::memory_order_release);
   ESP_LOGI(kTag, "event loop ready: queue %d, %u subscriber slots",
@@ -149,21 +201,37 @@ bool post_raw(Base base, int32_t id, const void* data, size_t size,
   }
   // esp_event_post_to is task-only.
   if (xPortInIsrContext() || !init()) return count_drop();
-  // Waiting for room in the queue the caller itself drains never ends.
-  const TaskHandle_t loop_task = g_loop_task.load(std::memory_order_relaxed);
-  if (timeout_ms != 0 && xTaskGetCurrentTaskHandle() == loop_task) {
-    timeout_ms = 0;
-  }
+  // esp_event posts with 0 ticks from the loop's own task, whatever
+  // timeout is passed, so a handler never waits for its own queue.
 
-  uint8_t env[1 + kMaxEventPayload];
-  if (size != 0) {
-    env[0] = static_cast<uint8_t>(size);
-    std::memcpy(env + 1, data, size);
+  // A latest-value id writes its slot; a notification is queued only if
+  // none is pending, and then it carries no payload.
+  bool notify = false;
+  if (g_latest_on.load(std::memory_order_acquire)) {
+    using Write = LatestStore<SpinLock>::Write;
+    switch (g_latest.write(base, id, data, size)) {
+      case Write::BadSize: return count_drop();
+      case Write::Absorbed: return true;
+      case Write::PostNeeded: notify = true; break;
+      case Write::NotLatest: break;
+    }
   }
+  const size_t sent = notify ? 0 : size;
+  uint8_t env[1 + kMaxEventPayload];
+  if (sent != 0) {
+    env[0] = static_cast<uint8_t>(sent);
+    std::memcpy(env + 1, data, sent);
+  }
+  // Counted first: the event may be dispatched before the post returns.
+  g_inflight.enter(payload_bytes(sent));
   const esp_err_t err = esp_event_post_to(
-      g_loop, kBases[b], id, size != 0 ? env : nullptr,
-      size != 0 ? size + 1 : 0, pdMS_TO_TICKS(timeout_ms));
-  if (err != ESP_OK) return count_drop();
+      g_loop, kBases[b], id, sent != 0 ? env : nullptr,
+      sent != 0 ? sent + 1 : 0, pdMS_TO_TICKS(timeout_ms));
+  if (err != ESP_OK) {
+    g_inflight.leave(payload_bytes(sent));
+    if (notify) g_latest.clear_pending(base, id);
+    return count_drop();
+  }
   g_posted.fetch_add(1, std::memory_order_relaxed);
   return true;
 }
@@ -202,6 +270,9 @@ Stats stats() {
   s.slowest_handler_us = g_slowest_us.load(std::memory_order_relaxed);
   s.subscribers_used = g_sub_count.load(std::memory_order_relaxed);
   s.subscribers_capacity = kMaxSubscribers;
+  s.queue_peak = g_inflight.peak_events();
+  s.payload_peak_bytes = g_inflight.peak_bytes();
+  s.coalesced = g_latest.coalesced();
   return s;
 }
 

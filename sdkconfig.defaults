@@ -47,6 +47,13 @@ CONFIG_MQTT_POLL_READ_TIMEOUT_MS=50
 CONFIG_MQTT_TRANSPORT_SSL=n
 CONFIG_MQTT_TRANSPORT_WEBSOCKET=n
 
+# HTTPS for the outdoor REST source (the only TLS user): record buffers are
+# taken per handshake and the config data and CA certificates are freed
+# after it.
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
+CONFIG_MBEDTLS_DYNAMIC_FREE_CA_CERT=y
+
 # Sockets: httpd (7 + 3 internal), esp-mqtt (1), captive DNS (1), spare 2
 CONFIG_LWIP_MAX_SOCKETS=14
 

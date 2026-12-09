@@ -41,6 +41,7 @@ Input tokens are case-insensitive; output tokens are always lower case.
 | `B/env/state` | pub | yes | environment reading, versioned contract |
 | `B/sys/state` | pub | yes | device info |
 | `B/sys/set` | sub | - | `{"reboot":true}` and debug toggles (below) |
+| `env.out_topic` | sub | - | outdoor temperature, only when `env.out_src` is `mqtt`; a foreign topic, not under `B` (below) |
 | `B/debug/log` | pub | no | log lines (text) while `debug.mqtt_log` on |
 | `B/debug/packets` | pub | no | `{"dir":"tx","hex":"fc 5a ...","t":123456}` while `debug.packets` on |
 
@@ -89,6 +90,25 @@ See "Environment data contract" below (authoritative).
 ### `B/sys/set`
 `{"reboot":true}`, `{"debug":{"mqtt_log":true,"packets":true}}`. Debug toggles
 are runtime-only (reset on reboot).
+
+### Outdoor temperature (`env.out_topic`)
+Optional input for `ventilate` (`sensors.md` "Humidity limits"). With
+`env.out_src` `mqtt` the bridge subscribes to the configured topic, as a fourth
+subscription next to the three under `B`.
+- The payload is a JSON document (<= 512 bytes) read at `env.out_path`
+  (default `.temperature`), or a bare number when the path is empty.
+- The number is Fahrenheit when `unit.display_f` is set, else Celsius. Values
+  outside -50..60 C are rejected.
+- Retained messages are ignored: only a live publish counts as fresh.
+- The topic has no `+`, `#`, `$` or control character, no empty level, at most
+  64 characters, and is neither `B` nor below it (a loop through our own
+  publishes). A rejected topic leaves the subscription off and shows up as a
+  "bridge config" warning in the device log.
+- Setting or changing the topic while connected asks for a reconnect so the
+  broker is told again. Clearing it does not: messages on the old topic are
+  ignored until the next reconnect ends that subscription.
+- A rejected payload is counted and noted on `B/debug/log`; nothing is
+  answered on `B/hvac/result`.
 
 ## Planned restart and link state
 - `SYS_REBOOTING` (REST, OTA, MQTT `sys/set`, button, factory reset): the bridge

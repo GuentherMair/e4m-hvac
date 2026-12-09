@@ -44,13 +44,34 @@ such as fresh-air units or humidifiers can follow over MQTT.
 
 | Flag | Turns on when | Turns off when |
 |---|---|---|
-| `ventilate` | IAQ ≥ 150 or humidity ≥ 60 % | IAQ ≤ 100 and humidity ≤ 53 % |
+| `ventilate` | IAQ ≥ 150, or humidity ≥ 60 % (see below) | IAQ ≤ 100 and humidity ≤ 53 % (or humidity not counted) |
 | `humidify` | humidity ≤ 37 % | humidity ≥ 44 % |
 
 A flag switches only after its condition has held for the hold time, and then
 stays in its new state for at least that long. Builds without IAQ use humidity
 only. All values are editable under Setup → Sensor; `CHANGELOG.md` explains
 the choice of defaults.
+
+### When humidity may switch `ventilate`
+
+Humidity only matters in cold weather, when it can condense on outer walls.
+Air quality (IAQ) switches `ventilate` at any time. Humidity does so only as
+follows, set under Setup → Sensor → Outdoor tab:
+
+| Outdoor source | Humidity switches `ventilate` |
+|---|---|
+| MQTT topic or REST URL | while the outdoor value is fresh and colder than the room's dew point; the limit follows from both temperatures and the wall warmth setting |
+| None, winter months set | in the chosen winter months, with the thresholds above |
+| None, winter months off (default) | never |
+
+The REST source accepts `http` and `https` and reads the temperature from a
+JSON path (default `.temperature`). Both sources use °F when the unit setting
+is Fahrenheit, otherwise °C. The winter months are a calendar guess: a warm
+spell inside them still counts, a cold spell outside them does not.
+
+Setup → Device sets the UTC offset in 15-minute steps and the
+daylight-saving rule (EU, US, AU, NZ). The front page then shows the date and
+time of the unit once the time server has answered.
 
 ## Hardware
 

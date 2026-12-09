@@ -34,7 +34,22 @@ class SensorScheduler {
   }
 
   // Applies to readings produced from now on.
-  void set_settings(const EnvSettingsView& s) { settings_ = s; }
+  // A different outdoor source drops the value of the old one.
+  void set_settings(const EnvSettingsView& s) {
+    if (s.demand.out_src != settings_.demand.out_src) {
+      inputs_.outdoor_c = kNaN;
+    }
+    settings_ = s;
+  }
+  // The latest outdoor temperature and when it arrived (the owner's clock).
+  // Ignored unless `src` is the configured source.
+  void set_outdoor(OutdoorSource src, float temp_c, uint64_t at_us) {
+    if (src != settings_.demand.out_src) return;
+    inputs_.outdoor_c = temp_c;
+    inputs_.outdoor_at_us = at_us;
+  }
+  // UTC seconds, or anything before 2024 while the clock is not set.
+  void set_wall_clock(int64_t utc_s) { utc_s_ = utc_s; }
 
   // Probes, polls and reports as due; returns the next time tick() is needed.
   uint64_t tick(uint64_t now_us);
@@ -55,6 +70,8 @@ class SensorScheduler {
   SchedulerConfig cfg_;
   EnvSettingsView settings_;
   DemandTracker demand_;
+  DemandInputs inputs_;
+  int64_t utc_s_ = 0;
   bool started_ = false;
   bool present_ = false;
   std::optional<EnvReading> last_;

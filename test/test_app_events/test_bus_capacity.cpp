@@ -27,10 +27,28 @@ struct Case {
 void test_capacity_constants_keep_their_margin() {
   static_assert(e4m::bus::kSubscriberCapacity >= 32);
   static_assert(e4m::bus::kMinSubscriberHeadroom >= 4);
-  static_assert(e4m::rtos::kQueueAppEvents >= 64);
+  static_assert(e4m::rtos::kQueueAppEvents >= 16);
   static_assert(e4m::bus::kCriticalWaitMs >= 100);
   TEST_ASSERT_TRUE(25 + e4m::bus::kMinSubscriberHeadroom <=
                    e4m::bus::kSubscriberCapacity);
+}
+
+// Sizing rules of docs/spec/toolchain.md "Event bus sizing", from the
+// measurements of the board (atoms3-env4, burst of 300 posts, slow-handler
+// log path exercised). Re-measure before shrinking either constant.
+namespace {
+constexpr int kMeasuredQueuePeak = 4;     // events in flight at once
+constexpr int kMeasuredStackUsed = 2332;  // bytes of the app_evt stack
+constexpr int round_up(int v, int step) { return (v + step - 1) / step * step; }
+constexpr int max_int(int a, int b) { return a > b ? a : b; }
+}  // namespace
+
+void test_queue_and_stack_follow_the_sizing_rules() {
+  TEST_ASSERT_EQUAL_INT(
+      round_up(max_int(16, 2 * kMeasuredQueuePeak), 8),
+      e4m::rtos::kQueueAppEvents);
+  TEST_ASSERT_EQUAL_INT(round_up(kMeasuredStackUsed + 2048, 256),
+                        e4m::rtos::kStackAppEvents);
 }
 
 void test_headroom_table() {

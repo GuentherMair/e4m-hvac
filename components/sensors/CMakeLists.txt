@@ -1,7 +1,7 @@
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/e4m.cmake)
 
 # Early expansion cannot see E4M_* options: requirements stay unconditional.
-e4m_component(REQUIRES app_events
+e4m_component(REQUIRES app_events units
               PRIV_REQUIRES board log esp_driver_i2c esp_timer nvs_flash)
 
 if(TARGET ${COMPONENT_LIB})

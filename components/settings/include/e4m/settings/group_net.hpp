@@ -19,10 +19,16 @@ struct NetSettings {
   FixedString<kSsidMax> ssid;    // empty = not configured
   FixedString<kPskMax> psk;      // secret; empty = open network
   FixedString<kHostMax> ntp_server;  // empty disables SNTP
+  // Local time for the web UI and the season: standard-time offset east of
+  // UTC in minutes (-720..840, steps of 15) and a daylight-saving rule
+  // (units::Dst: 0 none, 1 EU, 2 US/Canada, 3 Australia, 4 New Zealand).
+  int16_t tz_offset_min = 0;
+  uint8_t tz_dst = 0;
 
   friend bool operator==(const NetSettings& a, const NetSettings& b) {
     return a.hostname == b.hostname && a.ssid == b.ssid && a.psk == b.psk &&
-           a.ntp_server == b.ntp_server;
+           a.ntp_server == b.ntp_server &&
+           a.tz_offset_min == b.tz_offset_min && a.tz_dst == b.tz_dst;
   }
 };
 
@@ -34,6 +40,8 @@ struct NetPatch {
   std::optional<std::string_view> psk;
   bool clear_psk = false;
   std::optional<std::string_view> ntp_server;
+  std::optional<int32_t> tz_offset_min;
+  std::optional<int32_t> tz_dst;
 };
 
 // What may leave the device (REST, logs): secrets only as booleans.
@@ -42,6 +50,8 @@ struct NetPublic {
   FixedString<kSsidMax> ssid;
   bool psk_set = false;
   FixedString<kHostMax> ntp_server;
+  int16_t tz_offset_min = 0;
+  uint8_t tz_dst = 0;
 };
 
 NetPublic public_view(const NetSettings& v);
@@ -52,7 +62,7 @@ struct NetCodec {
   using Public = NetPublic;
   static constexpr ConfigGroup kGroup = ConfigGroup::Net;
   static constexpr const char* kKey = "net";
-  static constexpr uint8_t kVersion = 1;
+  static constexpr uint8_t kVersion = 2;  // 1: no time zone
   static constexpr size_t kMaxPayload = 200;
 
   static Value defaults(const DeviceContext& ctx);

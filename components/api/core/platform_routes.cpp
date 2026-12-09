@@ -8,6 +8,7 @@
 #include "e4m/auth/password.hpp"
 #include "e4m/net/naming.hpp"
 #include "e4m/system/reboot.hpp"
+#include "e4m/units/local_time.hpp"
 
 namespace e4m::api {
 namespace {
@@ -257,7 +258,9 @@ struct NetConfig {
            read_opt_string(o, "ssid", s, p.ssid, f) &&
            read_opt_string(o, "psk", s, p.psk, f) &&
            read_flag(o, "clear_psk", p.clear_psk, f) &&
-           read_opt_string(o, "ntp_server", s, p.ntp_server, f);
+           read_opt_string(o, "ntp_server", s, p.ntp_server, f) &&
+           read_opt_int32(o, "tz_offset_min", p.tz_offset_min, f) &&
+           read_opt_token(o, "tz_dst", s, units::parse_dst, p.tz_dst, f);
   }
 
   static void write(json::Writer& w, const settings::NetPublic& v) {
@@ -266,6 +269,9 @@ struct NetConfig {
     w.key("ssid").value(v.ssid.view());
     w.key("psk_set").value(v.psk_set);
     w.key("ntp_server").value(v.ntp_server.view());
+    w.key("tz_offset_min").value(static_cast<int64_t>(v.tz_offset_min));
+    w.key("tz_dst").value(
+        units::dst_token(static_cast<units::Dst>(v.tz_dst)));
     w.end_object();
   }
 };

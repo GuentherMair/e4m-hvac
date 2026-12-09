@@ -48,7 +48,34 @@ EnvPatch to_patch(const EnvSettings& v) {
   p.humid_rh_on = v.humid_rh_on;
   p.humid_rh_off = v.humid_rh_off;
   p.demand_dwell_s = v.demand_dwell_s;
+  p.out_src = static_cast<int32_t>(v.out_src);
+  p.out_topic = v.out_topic.view();
+  p.out_url = v.out_url.view();
+  p.out_path = v.out_path.view();
+  p.out_poll_min = v.out_poll_min;
+  p.out_max_age_min = v.out_max_age_min;
+  p.wall_factor_pct = v.wall_factor_pct;
+  p.season_on = v.season_on;
+  p.winter_from = v.winter_from;
+  p.winter_to = v.winter_to;
   return p;
+}
+
+constexpr int32_t kSourceMax = static_cast<int32_t>(OutdoorSource::Rest);
+
+// The merged state must be usable: a source needs what it reads from.
+void check_source(const EnvSettings& cur, const EnvPatch& p, Errors& errs) {
+  const int32_t src = p.out_src.value_or(static_cast<int32_t>(cur.out_src));
+  if (src < 0 || src > kSourceMax) return;  // already reported as Range
+  const std::string_view topic =
+      p.out_topic ? *p.out_topic : cur.out_topic.view();
+  const std::string_view url = p.out_url ? *p.out_url : cur.out_url.view();
+  if (src == static_cast<int32_t>(OutdoorSource::Mqtt) && topic.empty()) {
+    errs.add("out_topic", ErrorCode::Required);
+  }
+  if (src == static_cast<int32_t>(OutdoorSource::Rest) && url.empty()) {
+    errs.add("out_url", ErrorCode::Required);
+  }
 }
 
 }  // namespace
@@ -89,6 +116,29 @@ void EnvCodec::validate(const Value& cur, const Patch& p, Errors& errs) {
     check_order(hum_off, hum_on, false, errs);
   }
   in_range("demand_dwell_s", p.demand_dwell_s, 0, 3600, errs);
+
+  in_range("out_src", p.out_src, 0, kSourceMax, errs);
+  if (p.out_topic) {
+    if (const Check c = check_subscribe_topic(*p.out_topic, kOutTopicMax)) {
+      errs.add("out_topic", *c);
+    }
+  }
+  if (p.out_url) {
+    if (const Check c = check_http_url(*p.out_url, kUrlMax)) {
+      errs.add("out_url", *c);
+    }
+  }
+  if (p.out_path) {
+    if (const Check c = check_json_path(*p.out_path, kJsonPathMax)) {
+      errs.add("out_path", *c);
+    }
+  }
+  in_range("out_poll_min", p.out_poll_min, 1, 1440, errs);
+  in_range("out_max_age_min", p.out_max_age_min, 0, 1440, errs);
+  in_range("wall_factor_pct", p.wall_factor_pct, 50, 95, errs);
+  in_range("winter_from", p.winter_from, 1, 12, errs);
+  in_range("winter_to", p.winter_to, 1, 12, errs);
+  check_source(cur, p, errs);
 }
 
 EnvSettings EnvCodec::apply(const Value& current, const Patch& p) {
@@ -110,6 +160,16 @@ EnvSettings EnvCodec::apply(const Value& current, const Patch& p) {
   u8(p.humid_rh_on, v.humid_rh_on);
   u8(p.humid_rh_off, v.humid_rh_off);
   u16(p.demand_dwell_s, v.demand_dwell_s);
+  if (p.out_src) v.out_src = static_cast<OutdoorSource>(*p.out_src);
+  if (p.out_topic) v.out_topic.set(*p.out_topic);
+  if (p.out_url) v.out_url.set(*p.out_url);
+  if (p.out_path) v.out_path.set(*p.out_path);
+  u16(p.out_poll_min, v.out_poll_min);
+  u16(p.out_max_age_min, v.out_max_age_min);
+  u8(p.wall_factor_pct, v.wall_factor_pct);
+  if (p.season_on) v.season_on = *p.season_on;
+  u8(p.winter_from, v.winter_from);
+  u8(p.winter_to, v.winter_to);
   return v;
 }
 
@@ -124,6 +184,16 @@ size_t EnvCodec::serialize(const Value& v, uint8_t* out, size_t cap) {
   w.u8(v.humid_rh_on);
   w.u8(v.humid_rh_off);
   w.u16(v.demand_dwell_s);
+  w.u8(static_cast<uint8_t>(v.out_src));
+  w.str(v.out_topic);
+  w.str(v.out_url);
+  w.str(v.out_path);
+  w.u16(v.out_poll_min);
+  w.u16(v.out_max_age_min);
+  w.u8(v.wall_factor_pct);
+  w.boolean(v.season_on);
+  w.u8(v.winter_from);
+  w.u8(v.winter_to);
   return w.size();
 }
 
@@ -138,6 +208,17 @@ bool EnvCodec::deserialize(uint8_t version, const uint8_t* p, size_t n,
         r.u8(v.vent_rh_on) && r.u8(v.vent_rh_off) && r.u8(v.humid_rh_on) &&
         r.u8(v.humid_rh_off) && r.u16(v.demand_dwell_s))) {
     return false;
+  }
+  if (version >= 3) {
+    uint8_t src = 0;
+    if (!(r.u8(src) && src <= static_cast<uint8_t>(kSourceMax) &&
+          r.str(v.out_topic) && r.str(v.out_url) && r.str(v.out_path) &&
+          r.u16(v.out_poll_min) && r.u16(v.out_max_age_min) &&
+          r.u8(v.wall_factor_pct) && r.boolean(v.season_on) &&
+          r.u8(v.winter_from) && r.u8(v.winter_to))) {
+      return false;
+    }
+    v.out_src = static_cast<OutdoorSource>(src);
   }
   if (!r.finished()) return false;
   v.temp_offset_c = from_tenths(tenths);

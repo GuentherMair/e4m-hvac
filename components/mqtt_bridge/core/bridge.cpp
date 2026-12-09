@@ -2,15 +2,33 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "e4m/mqtt_bridge/product_commands.hpp"
 #include "e4m/mqtt_bridge/product_payloads.hpp"
+#include "e4m/outdoor/temperature.hpp"
 
 namespace e4m::mqtt_bridge {
 namespace {
 
 constexpr uint64_t kMicro = 1000000ull;
 constexpr size_t kMaxLogLine = 256;
+
+// A topic to subscribe to: no wildcards or `$`, no control characters, no
+// empty level, and never one of ours (that would feed our output back in).
+bool outdoor_topic_ok(std::string_view s, std::string_view base) {
+  if (s.empty() || s.size() > kMaxOutdoorTopic) return false;
+  if (s.front() == '$' || s.back() == '/') return false;
+  bool after_slash = false;
+  for (char c : s) {
+    const auto u = static_cast<unsigned char>(c);
+    if (u < 0x20 || u == 0x7F || c == '+' || c == '#') return false;
+    if (c == '/' && after_slash) return false;
+    after_slash = c == '/';
+  }
+  return !(s.substr(0, base.size()) == base &&
+           (s.size() == base.size() || s[base.size()] == '/'));
+}
 
 bool same_f(float a, float b) {
   return (std::isnan(a) && std::isnan(b)) || a == b;
@@ -78,6 +96,7 @@ ConfigStatus Bridge::configure(const MqttConfig& cfg) {
   const FixedText<6> old_node = node_;
   const FixedText<32> old_fw = fw_;
   const FixedText<kMaxDiscoveryPrefix> old_prefix = prefix_;
+  const FixedText<kMaxOutdoorTopic> old_out = out_topic_;
   const bool was_valid = valid_;
   const bool base_changed =
       was_valid && (topics_.base.view() != t.base.view() ||
@@ -104,9 +123,15 @@ ConfigStatus Bridge::configure(const MqttConfig& cfg) {
   env_interval_s_ = std::clamp<uint16_t>(cfg.env_interval_s,
                                          kEnvIntervalMinS, kEnvIntervalMaxS);
   env_interval_.set_period(env_interval_s_ * kMicro);
+  configure_outdoor(cfg, status);
   valid_ = true;
 
   if (base_changed && connected_) reconnect_required_ = true;
+  // Only a topic to listen to needs the broker to be told again.
+  if (was_valid && connected_ && !out_topic_.view().empty() &&
+      old_out.view() != out_topic_.view()) {
+    reconnect_required_ = true;
+  }
   if (was_valid && old_prefix.view() != prefix_.view()) disc_.forget();
   const bool discovery_changed =
       !was_valid || !same_features(old_features, features_) ||
@@ -114,6 +139,22 @@ ConfigStatus Bridge::configure(const MqttConfig& cfg) {
       old_fw.view() != fw_.view() || old_prefix.view() != prefix_.view();
   if (discovery_changed && !reconnect_required_) restart_discovery();
   return status;
+}
+
+void Bridge::configure_outdoor(const MqttConfig& cfg, ConfigStatus& status) {
+  out_topic_.clear();
+  out_path_.clear();
+  out_fahrenheit_ = cfg.out_fahrenheit;
+  if (cfg.out_topic.empty()) return;
+  if (!outdoor_topic_ok(cfg.out_topic, topics_.base.view())) {
+    if (status == ConfigStatus::Ok) status = ConfigStatus::BadOutdoorTopic;
+    return;
+  }
+  if (!out_path_.assign(cfg.out_path)) {
+    if (status == ConfigStatus::Ok) status = ConfigStatus::BadOutdoorPath;
+    return;
+  }
+  out_topic_.assign(cfg.out_topic);
 }
 
 Lwt Bridge::lwt() const {
@@ -243,11 +284,12 @@ void Bridge::tick(uint64_t now) {
     sub_index_ = 0;
   }
   if (phase_ == Phase::Subscribe) {
-    const Topic* subs[kSubCount] = {&topics_.hvac_set,
-                                    &topics_.hvac_remote_temp,
-                                    &topics_.sys_set};
-    while (sub_index_ < kSubCount) {
-      if (!tx_.subscribe(subs[sub_index_]->view(), 1)) {
+    const std::string_view subs[kSubCount] = {
+        topics_.hvac_set.view(), topics_.hvac_remote_temp.view(),
+        topics_.sys_set.view(), out_topic_.view()};
+    const size_t total = out_topic_.view().empty() ? kSubCount - 1 : kSubCount;
+    while (sub_index_ < total) {
+      if (!tx_.subscribe(subs[sub_index_], 1)) {
         note_failure(now);
         return;
       }
@@ -327,7 +369,9 @@ void Bridge::on_message(std::string_view topic, std::string_view payload,
   const bool is_set = topic == topics_.hvac_set.view();
   const bool is_remote = topic == topics_.hvac_remote_temp.view();
   const bool is_sys = topic == topics_.sys_set.view();
-  if (!is_set && !is_remote && !is_sys) {
+  const bool is_outdoor =
+      !out_topic_.view().empty() && topic == out_topic_.view();
+  if (!is_set && !is_remote && !is_sys && !is_outdoor) {
     ++stats_.unknown_topic;
     return;
   }
@@ -338,6 +382,7 @@ void Bridge::on_message(std::string_view topic, std::string_view payload,
   if (is_set) handle_hvac_set(payload);
   if (is_remote) handle_remote_temp(payload);
   if (is_sys) handle_sys_set(payload);
+  if (is_outdoor) handle_outdoor(payload);
 }
 
 uint32_t Bridge::take_oversize_notice(uint64_t now_us) {
@@ -377,6 +422,21 @@ void Bridge::handle_remote_temp(std::string_view payload) {
   }
   ++stats_.remote_temp_accepted;
   sink_.submit_remote_temp(RemoteTempCmd{CmdOrigin::Mqtt, p.clear, p.value_c});
+}
+
+void Bridge::handle_outdoor(std::string_view payload) {
+  const outdoor::Parse p = outdoor::parse_temperature(
+      payload, out_path_.view(), out_fahrenheit_);
+  if (p.error != outdoor::ParseError::None) {
+    ++stats_.outdoor_rejected;
+    char line[48];
+    std::snprintf(line, sizeof line, "outdoor rejected: %s",
+                  outdoor::error_text(p.error));
+    log_line(line);
+    return;
+  }
+  ++stats_.outdoor_accepted;
+  sink_.submit_outdoor_temp(OutdoorTempCmd{OutdoorSource::Mqtt, p.value_c});
 }
 
 void Bridge::handle_sys_set(std::string_view payload) {

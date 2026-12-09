@@ -1,10 +1,12 @@
 #include "adapters.hpp"
 
 #include <cinttypes>
+#include <ctime>
 
 #include "e4m/bus.hpp"
 #include "e4m/events.hpp"
 #include "e4m/system/start.hpp"
+#include "e4m/units/local_time.hpp"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -35,6 +37,12 @@ StateSnapshot read_state() {
   StateSnapshot s = shared.snapshot->get();
   s.sys.uptime_s = static_cast<uint64_t>(esp_timer_get_time()) / 1000000ull;
   s.sys.heap_free = esp_get_free_heap_size();
+  const int64_t now = static_cast<int64_t>(std::time(nullptr));
+  if (units::clock_valid(now)) {
+    s.sys.epoch_s = now;
+    s.sys.utc_offset_min =
+        static_cast<int16_t>(units::utc_offset_min(s.tz, now));
+  }
   return s;
 }
 

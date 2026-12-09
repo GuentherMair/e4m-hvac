@@ -29,6 +29,7 @@ class ICommandSink {
   virtual ~ICommandSink() = default;
   virtual void submit_hvac(const HvacSetCmd& cmd) = 0;
   virtual void submit_remote_temp(const RemoteTempCmd& cmd) = 0;
+  virtual void submit_outdoor_temp(const OutdoorTempCmd& cmd) = 0;
   virtual void request_reboot() = 0;
   // nullopt = leave that switch unchanged. Runtime only, never persisted.
   virtual void set_debug(std::optional<bool> mqtt_log,

@@ -657,6 +657,92 @@ class DemandConfig(Base):
         self.assertEqual(self.get(c), before)
 
 
+class OutdoorConfig(Base):
+    def put(self, c, group, body):
+        return c.call("PUT", f"/api/config/{group}", body)
+
+    def test_defaults(self):
+        c, _ = self.authed()
+        env = c.call("GET", "/api/config/env")[1]
+        self.assertEqual({k: env[k] for k in ("out_src", "out_topic", "out_url", "out_path", "out_poll_min",
+                                              "out_max_age_min", "wall_factor_pct", "season_on",
+                                              "winter_from", "winter_to")},
+                         {"out_src": "none", "out_topic": "", "out_url": "", "out_path": ".temperature",
+                          "out_poll_min": 10, "out_max_age_min": 120, "wall_factor_pct": 70,
+                          "season_on": False, "winter_from": 11, "winter_to": 3})
+        net = c.call("GET", "/api/config/net")[1]
+        self.assertEqual((net["tz_offset_min"], net["tz_dst"]), (0, "none"))
+
+    def test_a_source_needs_its_topic_or_url(self):
+        c, _ = self.authed()
+        s, js, _, _ = self.put(c, "env", {"out_src": "mqtt"})
+        self.assertEqual((s, js["field"]), (400, "out_topic"))
+        s, js, _, _ = self.put(c, "env", {"out_src": "rest"})
+        self.assertEqual((s, js["field"]), (400, "out_url"))
+        s, js, _, _ = self.put(c, "env", {"out_src": "MQTT", "out_topic": "garden/temp"})
+        self.assertEqual((s, js["out_src"]), (200, "mqtt"))
+        s, js, _, _ = self.put(c, "env", {"out_src": "rest", "out_url": "https://example.org/w?k=1"})
+        self.assertEqual((s, js["out_src"]), (200, "rest"))
+        self.assertEqual(self.put(c, "env", {"out_src": "none"})[0], 200)
+
+    def test_text_fields_are_checked(self):
+        c, _ = self.authed()
+        cases = [
+            ({"out_topic": "a/+/b"}, "format", "out_topic"), ({"out_topic": "a//b"}, "format", "out_topic"),
+            ({"out_topic": "$SYS/x"}, "format", "out_topic"), ({"out_topic": "a/"}, "format", "out_topic"),
+            ({"out_topic": "t" * 65}, "length", "out_topic"),
+            ({"out_url": "ftp://h/x"}, "format", "out_url"), ({"out_url": "http://"}, "format", "out_url"),
+            ({"out_url": "http://h/a b"}, "format", "out_url"), ({"out_url": "h" * 193}, "length", "out_url"),
+            ({"out_path": ".a["}, "format", "out_path"), ({"out_path": "x" * 33}, "length", "out_path"),
+            ({"out_src": "ftp"}, "invalid", "out_src"), ({"out_src": 1}, "invalid", "out_src"),
+            ({"out_topic": 5}, "invalid", "out_topic"), ({"season_on": 1}, "invalid", "season_on"),
+        ]
+        for body, err, field in cases:
+            with self.subTest(body=body):
+                s, js, _, _ = self.put(c, "env", body)
+                self.assertEqual((s, js["error"], js["field"]), (400, err, field))
+        s, js, _, _ = self.put(c, "env", {"out_path": ".current.temperature_2m", "out_topic": "a/b"})
+        self.assertEqual((s, js["out_path"]), (200, ".current.temperature_2m"))
+
+    def test_numbers_have_their_bounds(self):
+        c, _ = self.authed()
+        for key, (lo, hi, _) in mock_server.OUTDOOR_FIELDS.items():
+            for v in (lo, hi):
+                with self.subTest(key=key, ok=v):
+                    s, js, _, _ = self.put(c, "env", {key: v})
+                    self.assertEqual((s, js[key]), (200, v))
+            for v in (lo - 1, hi + 1):
+                with self.subTest(key=key, bad=v):
+                    s, js, _, _ = self.put(c, "env", {key: v})
+                    self.assertEqual((s, js["error"], js["field"]), (400, "range", key))
+
+    def test_time_zone_in_quarter_hours_and_dst_tokens(self):
+        c, _ = self.authed()
+        for v in (-720, -210, 0, 345, 840):
+            self.assertEqual(self.put(c, "net", {"tz_offset_min": v})[1]["tz_offset_min"], v)
+        for v in (-735, 855):
+            s, js, _, _ = self.put(c, "net", {"tz_offset_min": v})
+            self.assertEqual((s, js["error"]), (400, "range"))
+        for v in (1, -14, 100):
+            s, js, _, _ = self.put(c, "net", {"tz_offset_min": v})
+            self.assertEqual((s, js["error"], js["field"]), (400, "format", "tz_offset_min"))
+        for v in ("eu", "US", "au", "nz", "none"):
+            self.assertEqual(self.put(c, "net", {"tz_dst": v})[1]["tz_dst"], v.lower())
+        for v in ("xx", 1, ""):
+            s, js, _, _ = self.put(c, "net", {"tz_dst": v})
+            self.assertEqual((s, js["error"], js["field"]), (400, "invalid", "tz_dst"))
+
+    def test_state_shows_the_clock_and_the_outdoor_value(self):
+        c, _ = self.authed()
+        self.assertEqual(self.put(c, "net", {"tz_offset_min": 60})[0], 200)
+        st = c.call("GET", "/api/state")[1]
+        self.assertEqual(st["sys"]["time"]["offset_min"], 60)
+        self.assertAlmostEqual(st["sys"]["time"]["epoch"], time.time(), delta=5)
+        self.assertNotIn("outdoor", st["env"])
+        self.assertEqual(self.put(c, "env", {"out_src": "mqtt", "out_topic": "x/y"})[0], 200)
+        self.assertIn("outdoor", c.call("GET", "/api/state")[1]["env"])
+
+
 class DemandFlags(Base):
     def env(self, c):
         return c.call("GET", "/api/state")[1]["env"]

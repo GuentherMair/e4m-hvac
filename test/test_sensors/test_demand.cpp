@@ -13,6 +13,7 @@ namespace {
 
 using e4m::EnvReading;
 using e4m::kNaN;
+using e4m::OutdoorSource;
 using e4m::fakes::FakeClock;
 using namespace e4m::sensors;
 
@@ -44,16 +45,29 @@ EnvReading broken() {
   return r;
 }
 
+// Season mode with winter all year round: the humidity trigger always uses
+// the fixed thresholds, which is what most tests here are about.
+void always_in_season(DemandThresholds& th, DemandInputs& in) {
+  th.season_on = true;
+  th.winter_from = 1;
+  th.winter_to = 12;
+  in.month = 1;
+}
+
 // Tracker driven by a fake clock: feed() stamps the reading with "now".
 struct Rig {
   FakeClock clock;
   DemandTracker tracker;
   DemandThresholds th;
+  DemandInputs in;
 
-  explicit Rig(uint64_t base_us = 0) { clock.advance_us(base_us); }
+  explicit Rig(uint64_t base_us = 0) {
+    clock.advance_us(base_us);
+    always_in_season(th, in);
+  }
 
   EnvReading feed(EnvReading r) {
-    tracker.update(clock.now_us(), r, th);
+    tracker.update(clock.now_us(), r, th, in);
     return r;
   }
   EnvReading after(uint64_t us, const EnvReading& r) {
@@ -83,6 +97,14 @@ void test_defaults_are_the_documented_ones() {
   TEST_ASSERT_EQUAL_UINT8(37, t.humid_rh_on);
   TEST_ASSERT_EQUAL_UINT8(44, t.humid_rh_off);
   TEST_ASSERT_EQUAL_UINT16(900, t.dwell_s);
+  // Humidity never triggers until an outdoor source or the season is set.
+  TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(OutdoorSource::None),
+                          static_cast<uint8_t>(t.out_src));
+  TEST_ASSERT_FALSE(t.season_on);
+  TEST_ASSERT_EQUAL_UINT8(70, t.wall_factor_pct);
+  TEST_ASSERT_EQUAL_UINT32(7200, t.out_max_age_s);
+  TEST_ASSERT_EQUAL_UINT8(11, t.winter_from);
+  TEST_ASSERT_EQUAL_UINT8(3, t.winter_to);
 }
 
 void test_the_first_valid_reading_is_off_not_unknown() {
@@ -434,6 +456,7 @@ void test_a_threshold_change_applies_to_the_pending_timer() {
 void test_every_threshold_is_read_from_the_settings() {
   Rig r;
   r.th = DemandThresholds{300, 200, 80, 70, 20, 25, 0};
+  always_in_season(r.th, r.in);
   expect(r.feed(with_iaq(79.0f, 299.0f)), 0, 0, "below vent");
   expect(r.feed(with_iaq(50.0f, 300.0f)), 1, 0, "iaq on");
   expect(r.feed(with_iaq(50.0f, 201.0f)), 1, 0, "iaq above off");
@@ -478,14 +501,16 @@ void test_timing_is_exact_around_large_clock_values() {
 
 void test_time_going_backwards_restarts_instead_of_flipping() {
   DemandTracker t;
-  const DemandThresholds th;
+  DemandThresholds th;
+  DemandInputs in;
+  always_in_season(th, in);
   EnvReading r = climate(70.0f);
-  t.update(1000 * kSec, r, th);
-  t.update(500 * kSec, r, th);
+  t.update(1000 * kSec, r, th, in);
+  t.update(500 * kSec, r, th, in);
   TEST_ASSERT_EQUAL_INT8(0, r.ventilate);
-  t.update(500 * kSec + kDwell - 1, r, th);
+  t.update(500 * kSec + kDwell - 1, r, th, in);
   TEST_ASSERT_EQUAL_INT8(0, r.ventilate);
-  t.update(500 * kSec + kDwell, r, th);
+  t.update(500 * kSec + kDwell, r, th, in);
   TEST_ASSERT_EQUAL_INT8(1, r.ventilate);
 }
 

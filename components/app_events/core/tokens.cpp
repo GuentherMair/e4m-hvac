@@ -16,6 +16,8 @@ constexpr std::array<std::string_view, 7> kVane = {
     "auto", "1", "2", "3", "4", "5", "swing"};
 constexpr std::array<std::string_view, 7> kWideVane = {
     "ll", "l", "c", "r", "rr", "split", "swing"};
+constexpr std::array<std::string_view, 3> kOutdoorSource = {"none", "mqtt",
+                                                            "rest"};
 
 // Table index equals the enum value. Out of range yields an empty token.
 template <typename E, std::size_t N>
@@ -65,6 +67,9 @@ std::string_view to_token(Mode v) { return token_of(kMode, v); }
 std::string_view to_token(Fan v) { return token_of(kFan, v); }
 std::string_view to_token(Vane v) { return token_of(kVane, v); }
 std::string_view to_token(WideVane v) { return token_of(kWideVane, v); }
+std::string_view to_token(OutdoorSource v) {
+  return token_of(kOutdoorSource, v);
+}
 
 std::optional<Power> parse_power(std::string_view s) {
   return parse_with<Power>(kPower, s);
@@ -80,6 +85,10 @@ std::optional<Vane> parse_vane(std::string_view s) {
 }
 std::optional<WideVane> parse_wide_vane(std::string_view s) {
   return parse_with<WideVane>(kWideVane, s);
+}
+
+std::optional<OutdoorSource> parse_outdoor_source(std::string_view s) {
+  return parse_with<OutdoorSource>(kOutdoorSource, s);
 }
 
 }  // namespace e4m

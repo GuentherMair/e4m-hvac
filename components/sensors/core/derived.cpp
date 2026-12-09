@@ -28,6 +28,11 @@ bool within(float v, float lo, float hi) {
 
 }  // namespace
 
+float saturation_vapor_pressure_hpa(float t_c) {
+  if (!std::isfinite(t_c) || t_c < -100.0f || t_c > 100.0f) return kNaN;
+  return 6.112f * std::exp(kMagnusA * t_c / (kMagnusB + t_c));
+}
+
 float dew_point_c(float t_c, float rh_pct) {
   if (!in_derived_range(t_c, rh_pct)) return kNaN;
   const float g =
@@ -37,8 +42,7 @@ float dew_point_c(float t_c, float rh_pct) {
 
 float abs_humidity_gm3(float t_c, float rh_pct) {
   if (!in_derived_range(t_c, rh_pct)) return kNaN;
-  const float es_hpa =
-      6.112f * std::exp(kMagnusA * t_c / (kMagnusB + t_c));
+  const float es_hpa = saturation_vapor_pressure_hpa(t_c);
   return 216.7f * (rh_pct / 100.0f * es_hpa) / (273.15f + t_c);
 }
 

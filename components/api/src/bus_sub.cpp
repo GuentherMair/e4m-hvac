@@ -98,7 +98,9 @@ void on_sys(void*, int32_t id, const void* data, size_t) {
     }
     case SysEvent::ConfigChanged:
       // Needs the settings lock: the SSE task reads them, not this loop.
-      if (bus::payload_as<ConfigChanged>(data).group == ConfigGroup::Unit) {
+      // Unit: limits and display unit. Net: the time zone of the clock.
+      if (const ConfigGroup g = bus::payload_as<ConfigChanged>(data).group;
+          g == ConfigGroup::Unit || g == ConfigGroup::Net) {
         sse_mark(kBitLimits);
       }
       break;

@@ -65,10 +65,17 @@ interface.
   "iaq":48,"iaq_accuracy":3,"ventilate":false,"humidify":false,
   "valid":{"climate":true,"iaq":true}},
  "net":{"ip":"192.168.1.20","rssi":-58,"mqtt":true,"ap":false},
- "sys":{"fw":"1.0.0","uptime_s":86400,"heap_free":182000,"setup":false,"ota":"idle"}}
+ "sys":{"fw":"1.0.0","uptime_s":86400,"heap_free":182000,"setup":false,"ota":"idle",
+  "time":{"epoch":1768478400,"offset_min":60}}}
 ```
 `env.ventilate` and `env.humidify` (also on the SSE `env` event) are the demand
-flags of `sensors.md`, omitted while unknown.
+flags of `sensors.md`, omitted while unknown. `env.outdoor` is the fresh
+outdoor temperature in C (like `env.temperature`), omitted without a source or
+while its value is missing or stale.
+`sys.time` is the device clock: `epoch` in UTC seconds and `offset_min`, the
+offset in force now (daylight saving included, `net.tz_*`). It is omitted until
+SNTP has set the clock (not before 2024-01-01); the web UI shows the local
+date and time from it.
 `env` is `{"present":false}` when no sensor responds. `env.valid.iaq` exists on
 BSEC2 builds only; elsewhere (ENV IV, BME688 without BSEC2) `valid` is
 `{"climate":true}`.
@@ -102,10 +109,15 @@ body is read; a refused call checks and counts nothing.
 ```json
 {"temp_offset_c":0.0,"altitude_m":0,"vent_iaq_on":150,"vent_iaq_off":100,
  "vent_rh_on":60,"vent_rh_off":53,"humid_rh_on":37,"humid_rh_off":44,
- "demand_dwell_s":900}
+ "demand_dwell_s":900,"out_src":"none","out_topic":"","out_url":"",
+ "out_path":".temperature","out_poll_min":10,"out_max_age_min":120,
+ "wall_factor_pct":70,"season_on":false,"winter_from":11,"winter_to":3}
 ```
 GET returns all fields; PUT takes any subset (rules in `settings.md`) and
-answers with all of them.
+answers with all of them. `out_src` is `none`, `mqtt` or `rest`; `mqtt`
+without `out_topic` and `rest` without `out_url` answer `invalid` on that
+field. `/api/config/net` gained `tz_offset_min` (minutes, multiples of 15) and
+`tz_dst` (`none`, `eu`, `us`, `au`, `nz`).
 
 ## SSE `/api/events`
 `Content-Type: text/event-stream`, `retry: 3000`. Events (data = JSON):

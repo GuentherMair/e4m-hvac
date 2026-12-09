@@ -1,0 +1,14 @@
+{
+  "name": "e4m_outdoor",
+  "version": "0.1.0",
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": [
+    {"name": "e4m_json", "version": "*"},
+    {"name": "e4m_units", "version": "*"}
+  ],
+  "build": {
+    "srcDir": "core",
+    "includeDir": "include"
+  }
+}

@@ -140,6 +140,8 @@ void on_cmd(void*, int32_t id, const void* data, size_t size) {
         g.faults.dirty.store(true);
       }
       break;
+    case CmdEvent::OutdoorTemp:  // for the sensors owner
+      break;
   }
 }
 

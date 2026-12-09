@@ -18,6 +18,7 @@
 #include "e4m/mqtt_bridge/start.hpp"
 #include "e4m/net/start.hpp"
 #include "e4m/ota/start.hpp"
+#include "e4m/outdoor/start.hpp"
 #include "e4m/sensors/probe.hpp"
 #include "e4m/sensors/start.hpp"
 #include "e4m/settings/settings.hpp"
@@ -26,6 +27,7 @@
 #include "e4m/system/periodic.hpp"
 #include "e4m/system/start.hpp"
 #include "e4m/ui_button/start.hpp"
+#include "e4m/units/local_time.hpp"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_event.h"
@@ -164,6 +166,29 @@ bool read_env_config(void*, sensors::EnvSettingsView* out) {
   out->temp_offset_c = s->env().temp_offset_c;
   out->altitude_m = static_cast<float>(s->env().altitude_m);
   out->demand = sensors::demand_from(s->env());
+  out->tz = units::TzRule{s->net().tz_offset_min,
+                          static_cast<units::Dst>(s->net().tz_dst)};
+  return true;
+}
+
+static_assert(outdoor::kMaxUrl == settings::kUrlMax);
+static_assert(outdoor::kMaxPath == settings::kJsonPathMax);
+
+bool read_outdoor_config(void*, outdoor::RestConfig* out) {
+  settings::Settings* s = settings::instance();
+  if (s == nullptr) return false;
+  settings::Guard guard;
+  const settings::EnvSettings& e = s->env();
+  *out = outdoor::RestConfig{};
+  out->active = e.out_src == OutdoorSource::Rest && !e.out_url.empty();
+  std::snprintf(out->url, sizeof out->url, "%.*s",
+                static_cast<int>(e.out_url.view().size()),
+                e.out_url.view().data());
+  std::snprintf(out->path, sizeof out->path, "%.*s",
+                static_cast<int>(e.out_path.view().size()),
+                e.out_path.view().data());
+  out->interval_s = static_cast<uint32_t>(e.out_poll_min) * 60u;
+  out->fahrenheit = s->unit().display_f;
   return true;
 }
 
@@ -383,6 +408,9 @@ void start_all() {
     sensors::Deps sensor_deps;
     sensor_deps.env = &read_env_config;
     optional(sensors::start(sensor_deps), "sensors");
+    outdoor::Deps outdoor_deps;
+    outdoor_deps.config = &read_outdoor_config;
+    optional(outdoor::start(outdoor_deps), "outdoor");
   }
 
   // One lock for everybody: the settings mutex. Without settings (a failed
@@ -442,10 +470,10 @@ void start_all() {
 void log_stacks() {
   // nullptr is the calling task; a name that is not running is skipped.
   const char* const names[] = {"main", "app_evt", "hvac", "sensors", "net",
-                               "net_dns", "httpd", "api_sse", "mqtt_br",
+                               "net_dns", "outdoor", "httpd", "api_sse", "mqtt_br",
                                "mqtt_task", "ui_btn", "esp_timer", "sys_evt",
                                "tiT", "wifi"};
-  char line[200];
+  char line[256];
   size_t n = 0;
   for (const char* name : names) {
     const bool self = name == names[0];
@@ -522,12 +550,15 @@ void log_health(IdleSample& idle) {
   log_heap("health");
   const bus::Stats st = bus::stats();
   ESP_LOGI(kTag,
-           "bus: posted %u, dropped %u, slowest handler %u us, "
-           "subscribers %u/%u",
+           "bus: posted %u, dropped %u, coalesced %u, slowest handler %u us, "
+           "subscribers %u/%u, queue peak %u, payload peak %u B",
            static_cast<unsigned>(st.posted), static_cast<unsigned>(st.dropped),
+           static_cast<unsigned>(st.coalesced),
            static_cast<unsigned>(st.slowest_handler_us),
            static_cast<unsigned>(st.subscribers_used),
-           static_cast<unsigned>(st.subscribers_capacity));
+           static_cast<unsigned>(st.subscribers_capacity),
+           static_cast<unsigned>(st.queue_peak),
+           static_cast<unsigned>(st.payload_peak_bytes));
   if (bus::headroom(st.subscribers_used, st.subscribers_capacity) !=
       bus::Headroom::Ok) {
     ESP_LOGE(kTag, "bus: subscriber table nearly full");

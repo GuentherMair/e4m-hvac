@@ -45,6 +45,11 @@ void Snapshot::set_display_f(bool display_f) {
   s_.display_f = display_f;
 }
 
+void Snapshot::set_tz(const units::TzRule& tz) {
+  std::lock_guard<std::mutex> g(mu_);
+  s_.tz = tz;
+}
+
 void Snapshot::set_hvac_link(bool connected) {
   std::lock_guard<std::mutex> g(mu_);
   s_.hvac.link = connected;

@@ -499,3 +499,66 @@ test('reboot wait runs once and remembers that it was an OTA', () => {
   assert.equal(runs.length, 1);
   assert.equal(runs[0].ota, true);
 });
+
+test('time zone offsets run from -12:00 to +14:00 in quarter hours', () => {
+  const o = U.tzOffsets();
+  assert.equal(o.length, 105);
+  assert.deepEqual(o[0], [-720, 'UTC-12:00']);
+  assert.deepEqual(o[o.length - 1], [840, 'UTC+14:00']);
+  assert.ok(o.some(([m, s]) => m === 0 && s === 'UTC'));
+  assert.ok(o.some(([m, s]) => m === 345 && s === 'UTC+05:45'));
+  assert.ok(o.some(([m, s]) => m === -210 && s === 'UTC-03:30'));
+  assert.ok(o.some(([m, s]) => m === -15 && s === 'UTC-00:15'));
+  for (let i = 1; i < o.length; i++) assert.equal(o[i][0] - o[i - 1][0], 15);
+  assert.equal(new Set(o.map((x) => x[1])).size, o.length);
+});
+
+test('clock text is the local time of the device, not of the browser', () => {
+  const noon = 1768478400; // 2026-01-15 12:00:00 UTC
+  assert.match(U.clockText(noon, 60, 'en-GB'), /13:00/);
+  assert.match(U.clockText(noon, -345, 'en-GB'), /06:15/);
+  assert.match(U.clockText(noon, 0, 'en-GB'), /12:00/);
+  // The offset moves the date too.
+  const midnight = 1768521600; // 2026-01-16 00:00:00 UTC
+  const t = U.clockText(midnight, -15, 'en-GB');
+  assert.match(t, /23:45/);
+  assert.match(t, /15/);
+  assert.doesNotMatch(t, /16/);
+  assert.match(U.clockText(midnight, 840, 'en-GB'), /14:00/);
+});
+
+test('clock text survives an unknown language', () => {
+  assert.match(U.clockText(1768478400, 60, 'xx-invalid-tag-!'), /13:00/);
+  assert.equal(typeof U.clockText(0, 0, ''), 'string');
+});
+
+test('month names come from the browser, one per month', () => {
+  const m = U.monthNames('en');
+  assert.equal(m.length, 12);
+  assert.deepEqual(m[0], [1, 'January']);
+  assert.deepEqual(m[11], [12, 'December']);
+  assert.equal(U.monthNames('de')[2][1], 'März');
+  assert.equal(U.monthNames('xx-invalid-tag-!')[4][0], 5);
+});
+
+test('tab keys move along the visual row and wrap', () => {
+  assert.equal(U.tabKey(3, 0, 'ArrowRight', false), 1);
+  assert.equal(U.tabKey(3, 2, 'ArrowRight', false), 0);
+  assert.equal(U.tabKey(3, 0, 'ArrowLeft', false), 2);
+  assert.equal(U.tabKey(3, 1, 'ArrowLeft', false), 0);
+  assert.equal(U.tabKey(3, 1, 'Home', false), 0);
+  assert.equal(U.tabKey(3, 1, 'End', false), 2);
+});
+
+test('in a right-to-left page the arrows swap, Home and End do not', () => {
+  assert.equal(U.tabKey(3, 0, 'ArrowLeft', true), 1);
+  assert.equal(U.tabKey(3, 0, 'ArrowRight', true), 2);
+  assert.equal(U.tabKey(3, 1, 'Home', true), 0);
+  assert.equal(U.tabKey(3, 1, 'End', true), 2);
+});
+
+test('other keys leave the tabs alone', () => {
+  for (const k of ['Tab', 'Enter', ' ', 'ArrowUp', 'ArrowDown', 'a']) {
+    assert.equal(U.tabKey(3, 1, k, false), null, k);
+  }
+});

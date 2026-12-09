@@ -639,6 +639,18 @@ void test_wrap_republish_and_jittered_cadence() {
 
 // ---- demand flags -----------------------------------------------------------
 
+// 2026-01-15 12:00 UTC.
+constexpr int64_t kJanuary = 1768478400;
+
+// Season mode with winter all year, so humidity may switch the flag.
+EnvSettingsView winter_all_year() {
+  EnvSettingsView s;
+  s.demand.season_on = true;
+  s.demand.winter_from = 1;
+  s.demand.winter_to = 12;
+  return s;
+}
+
 std::vector<EnvReading> readings_of(const RecordingSink& sink) {
   std::vector<EnvReading> out;
   for (const auto& e : sink.events) {
@@ -651,6 +663,8 @@ void test_demand_flags_are_set_before_the_reading_is_reported() {
   FakeEnvSensor sensor;
   sensor.sample.rh_pct = 70.0f;
   Sim<FakeEnvSensor> sim(sensor);
+  sim.sched.set_settings(winter_all_year());
+  sim.sched.set_wall_clock(kJanuary);
   sim.run_until(910 * kSec);  // default dwell 900 s, a reading every 5 s
   const auto r = readings_of(sim.sink);
   TEST_ASSERT_EQUAL_UINT32(182, r.size());
@@ -673,10 +687,11 @@ void test_demand_flags_judge_the_ambient_humidity() {
   FakeEnvSensor sensor;
   sensor.sample.rh_pct = 58.0f;  // below 60 as measured
   Sim<FakeEnvSensor> sim(sensor);
-  EnvSettingsView s;
+  EnvSettingsView s = winter_all_year();
   s.temp_offset_c = -1.0f;  // about 62 % at the cooler ambient temperature
   s.demand.dwell_s = 0;
   sim.sched.set_settings(s);
+  sim.sched.set_wall_clock(kJanuary);
   sim.run_until(2 * kSec);
   TEST_ASSERT_TRUE(sim.sink.last_reading()->reading.rh_pct > 60.0f);
   TEST_ASSERT_EQUAL_INT8(1, sim.sink.last_reading()->reading.ventilate);
@@ -686,9 +701,10 @@ void test_demand_thresholds_change_without_losing_the_state() {
   FakeEnvSensor sensor;
   sensor.sample.rh_pct = 70.0f;
   Sim<FakeEnvSensor> sim(sensor);
-  EnvSettingsView s;
+  EnvSettingsView s = winter_all_year();
   s.demand.dwell_s = 10;
   sim.sched.set_settings(s);
+  sim.sched.set_wall_clock(kJanuary);
   sim.run_until(12 * kSec);
   TEST_ASSERT_EQUAL_INT8(1, sim.sink.last_reading()->reading.ventilate);
   s.demand.vent_rh_on = 80;
@@ -705,9 +721,10 @@ void test_demand_starts_over_after_a_sensor_loss() {
   FakeEnvSensor sensor;
   sensor.sample.rh_pct = 70.0f;
   Sim<FakeEnvSensor> sim(sensor);
-  EnvSettingsView s;
+  EnvSettingsView s = winter_all_year();
   s.demand.dwell_s = 10;
   sim.sched.set_settings(s);
+  sim.sched.set_wall_clock(kJanuary);
   sim.run_until(22 * kSec);
   TEST_ASSERT_EQUAL_INT8(1, sim.sink.last_reading()->reading.ventilate);
   sensor.plugged = false;
@@ -739,11 +756,145 @@ void test_wrap_demand_dwell_is_exact() {
     FakeEnvSensor sensor;
     sensor.sample.rh_pct = 70.0f;
     Sim<FakeEnvSensor> sim(sensor, {}, base);
+    sim.sched.set_settings(winter_all_year());
+    sim.sched.set_wall_clock(kJanuary);
     sim.run_until(base + 896 * kSec);
     TEST_ASSERT_EQUAL_INT8(0, sim.sink.last_reading()->reading.ventilate);
     sim.run_until(base + kBoot + 900 * kSec);
     TEST_ASSERT_EQUAL_INT8(1, sim.sink.last_reading()->reading.ventilate);
   }
+}
+
+// ---- outdoor input and wall clock -------------------------------------------
+
+EnvSettingsView season(uint8_t from, uint8_t to) {
+  EnvSettingsView s;
+  s.demand.season_on = true;
+  s.demand.winter_from = from;
+  s.demand.winter_to = to;
+  s.demand.dwell_s = 0;
+  return s;
+}
+
+int8_t vent_after(Sim<FakeEnvSensor>& sim) {
+  sim.run_until(2 * kSec);
+  return sim.sink.last_reading()->reading.ventilate;
+}
+
+void test_the_season_follows_the_wall_clock() {
+  FakeEnvSensor sensor;
+  sensor.sample.rh_pct = 70.0f;
+  Sim<FakeEnvSensor> in_season(sensor);
+  in_season.sched.set_settings(season(11, 3));
+  in_season.sched.set_wall_clock(kJanuary);
+  TEST_ASSERT_EQUAL_INT8(1, vent_after(in_season));
+
+  Sim<FakeEnvSensor> summer(sensor);
+  summer.sched.set_settings(season(11, 3));
+  summer.sched.set_wall_clock(kJanuary + 181 * 86400);  // mid-July
+  TEST_ASSERT_EQUAL_INT8(0, vent_after(summer));
+}
+
+void test_no_wall_clock_means_out_of_season() {
+  FakeEnvSensor sensor;
+  sensor.sample.rh_pct = 70.0f;
+  Sim<FakeEnvSensor> sim(sensor);
+  sim.sched.set_settings(season(1, 12));
+  TEST_ASSERT_EQUAL_INT8(0, vent_after(sim));  // clock still at 1970
+  sim.sched.set_wall_clock(kJanuary);
+  sim.run_until(8 * kSec);
+  TEST_ASSERT_EQUAL_INT8(1, sim.sink.last_reading()->reading.ventilate);
+}
+
+void test_the_month_is_the_local_one() {
+  // 2026-03-31 23:30 UTC: still March at UTC, April at +02:00.
+  constexpr int64_t kLateMarch = 1774999800;
+  FakeEnvSensor sensor;
+  sensor.sample.rh_pct = 70.0f;
+  Sim<FakeEnvSensor> utc(sensor);
+  EnvSettingsView s = season(11, 3);
+  utc.sched.set_settings(s);
+  utc.sched.set_wall_clock(kLateMarch);
+  TEST_ASSERT_EQUAL_INT8(1, vent_after(utc));
+
+  Sim<FakeEnvSensor> east(sensor);
+  s.tz = e4m::units::TzRule{120, e4m::units::Dst::None};
+  east.sched.set_settings(s);
+  east.sched.set_wall_clock(kLateMarch);
+  TEST_ASSERT_EQUAL_INT8(0, vent_after(east));
+}
+
+void test_the_outdoor_value_drives_the_flag_and_is_reported() {
+  FakeEnvSensor sensor;
+  sensor.sample.rh_pct = 60.0f;
+  Sim<FakeEnvSensor> sim(sensor);
+  EnvSettingsView s;
+  s.demand.out_src = e4m::OutdoorSource::Mqtt;
+  s.demand.dwell_s = 0;
+  sim.sched.set_settings(s);
+  TEST_ASSERT_EQUAL_INT8(0, vent_after(sim));  // no value yet
+  TEST_ASSERT_TRUE(std::isnan(sim.sink.last_reading()->reading.outdoor_c));
+  sim.sched.set_outdoor(s.demand.out_src, -5.0f, sim.clock.now_us());
+  sim.run_until(8 * kSec);
+  TEST_ASSERT_EQUAL_INT8(1, sim.sink.last_reading()->reading.ventilate);
+  TEST_ASSERT_EQUAL_FLOAT(-5.0f, sim.sink.last_reading()->reading.outdoor_c);
+}
+
+void test_a_stale_outdoor_value_stops_being_used_as_time_passes() {
+  FakeEnvSensor sensor;
+  sensor.sample.rh_pct = 60.0f;
+  Sim<FakeEnvSensor> sim(sensor);
+  EnvSettingsView s;
+  s.demand.out_src = e4m::OutdoorSource::Rest;
+  s.demand.out_max_age_s = 30;
+  s.demand.dwell_s = 0;
+  sim.sched.set_settings(s);
+  sim.sched.set_outdoor(s.demand.out_src, -5.0f, sim.clock.now_us());
+  sim.run_until(20 * kSec);
+  TEST_ASSERT_EQUAL_FLOAT(-5.0f, sim.sink.last_reading()->reading.outdoor_c);
+  sim.run_until(60 * kSec);
+  TEST_ASSERT_TRUE(std::isnan(sim.sink.last_reading()->reading.outdoor_c));
+  TEST_ASSERT_EQUAL_INT8(0, sim.sink.last_reading()->reading.ventilate);
+}
+
+void test_only_the_configured_source_is_heard() {
+  FakeEnvSensor sensor;
+  sensor.sample.rh_pct = 60.0f;
+  Sim<FakeEnvSensor> sim(sensor);
+  EnvSettingsView s;
+  s.demand.out_src = e4m::OutdoorSource::Mqtt;
+  s.demand.dwell_s = 0;
+  sim.sched.set_settings(s);
+  sim.sched.set_outdoor(e4m::OutdoorSource::Rest, -5.0f, sim.clock.now_us());
+  sim.sched.set_outdoor(e4m::OutdoorSource::None, -5.0f, sim.clock.now_us());
+  sim.run_until(8 * kSec);
+  TEST_ASSERT_TRUE(std::isnan(sim.sink.last_reading()->reading.outdoor_c));
+  sim.sched.set_outdoor(e4m::OutdoorSource::Mqtt, -5.0f, sim.clock.now_us());
+  sim.run_until(16 * kSec);
+  TEST_ASSERT_EQUAL_FLOAT(-5.0f, sim.sink.last_reading()->reading.outdoor_c);
+}
+
+void test_changing_the_source_forgets_the_old_value() {
+  FakeEnvSensor sensor;
+  sensor.sample.rh_pct = 60.0f;
+  Sim<FakeEnvSensor> sim(sensor);
+  EnvSettingsView s;
+  s.demand.out_src = e4m::OutdoorSource::Mqtt;
+  s.demand.dwell_s = 0;
+  sim.sched.set_settings(s);
+  sim.sched.set_outdoor(e4m::OutdoorSource::Mqtt, -5.0f, sim.clock.now_us());
+  sim.run_until(8 * kSec);
+  TEST_ASSERT_EQUAL_FLOAT(-5.0f, sim.sink.last_reading()->reading.outdoor_c);
+  s.demand.out_src = e4m::OutdoorSource::Rest;
+  sim.sched.set_settings(s);
+  sim.run_until(16 * kSec);
+  TEST_ASSERT_TRUE(std::isnan(sim.sink.last_reading()->reading.outdoor_c));
+  // Other changes to the settings keep the value.
+  sim.sched.set_outdoor(e4m::OutdoorSource::Rest, -3.0f, sim.clock.now_us());
+  s.demand.wall_factor_pct = 60;
+  sim.sched.set_settings(s);
+  sim.run_until(24 * kSec);
+  TEST_ASSERT_EQUAL_FLOAT(-3.0f, sim.sink.last_reading()->reading.outdoor_c);
 }
 
 }  // namespace
@@ -786,4 +937,11 @@ void run_scheduler_tests() {
   RUN_TEST(test_demand_starts_over_after_a_sensor_loss);
   RUN_TEST(test_republish_carries_the_demand_flags);
   RUN_TEST(test_wrap_demand_dwell_is_exact);
+  RUN_TEST(test_the_season_follows_the_wall_clock);
+  RUN_TEST(test_no_wall_clock_means_out_of_season);
+  RUN_TEST(test_the_month_is_the_local_one);
+  RUN_TEST(test_the_outdoor_value_drives_the_flag_and_is_reported);
+  RUN_TEST(test_a_stale_outdoor_value_stops_being_used_as_time_passes);
+  RUN_TEST(test_only_the_configured_source_is_heard);
+  RUN_TEST(test_changing_the_source_forgets_the_old_value);
 }

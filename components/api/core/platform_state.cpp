@@ -59,6 +59,12 @@ void write_sys(json::Writer& w, const SysSnapshot& s) {
   w.key("heap_free").value(s.heap_free);
   w.key("setup").value(s.setup);
   w.key("ota").value(ota_token(s.ota));
+  if (s.epoch_s > 0) {
+    w.key("time").begin_object();
+    w.key("epoch").value(s.epoch_s);
+    w.key("offset_min").value(static_cast<int64_t>(s.utc_offset_min));
+    w.end_object();
+  }
   w.end_object();
 }
 

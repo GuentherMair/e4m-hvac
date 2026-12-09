@@ -14,7 +14,7 @@ else()
     idf_component_register(
         SRCS ${e4m_main_srcs}
         PRIV_REQUIRES board app_events logbus settings ota system status_led
-                      ui_button hvac sensors api mqtt_bridge net auth
+                      ui_button hvac sensors outdoor api mqtt_bridge net auth
                       esp_timer esp_system esp_app_format app_update
                       esp_partition esp_hw_support esp_event spi_flash nvs_flash heap
                       freertos log)

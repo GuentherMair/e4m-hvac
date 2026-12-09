@@ -1,5 +1,7 @@
 #include <atomic>
+#include <cmath>
 #include <cstring>
+#include <ctime>
 
 #include "e4m/board.hpp"
 #include "e4m/bus.hpp"
@@ -36,6 +38,7 @@ constexpr uint32_t kPostWaitMs = 20;
 constexpr uint32_t kMaxSpins = 256;
 constexpr uint32_t kNotifyConfig = 1u << 0;
 constexpr uint32_t kNotifyRepublish = 1u << 2;
+constexpr uint32_t kNotifyOutdoor = 1u << 3;
 #if defined(E4M_BSEC2)
 constexpr uint32_t kNotifySaveState = 1u << 1;
 #endif
@@ -98,6 +101,16 @@ struct Runtime {
 
 Runtime g;
 
+// The newest outdoor value: written on the bus task, taken by the owner.
+struct OutdoorValue {
+  OutdoorSource source = OutdoorSource::None;
+  float value_c = kNaN;
+  uint64_t at_us = 0;
+  bool pending = false;
+};
+portMUX_TYPE g_outdoor_mux = portMUX_INITIALIZER_UNLOCKED;
+OutdoorValue g_outdoor;
+
 // ---- bus side: notify the task and return --------------------------------
 
 void notify(uint32_t bits) {
@@ -110,7 +123,10 @@ void on_sys(void*, int32_t id, const void* data, size_t size) {
       ConfigChanged c;
       if (!data || size != sizeof c) return;
       std::memcpy(&c, data, sizeof c);
-      if (c.group == ConfigGroup::Env) notify(kNotifyConfig);
+      // The time zone lives in the net group; the season follows it.
+      if (c.group == ConfigGroup::Env || c.group == ConfigGroup::Net) {
+        notify(kNotifyConfig);
+      }
       break;
     }
     // Consumers that subscribed after our one-shot events ask for them again.
@@ -131,6 +147,18 @@ void on_sys(void*, int32_t id, const void* data, size_t size) {
   }
 }
 
+void on_cmd(void*, int32_t id, const void* data, size_t size) {
+  if (static_cast<CmdEvent>(id) != CmdEvent::OutdoorTemp) return;
+  OutdoorTempCmd c;
+  if (!data || size != sizeof c) return;
+  std::memcpy(&c, data, sizeof c);
+  if (!std::isfinite(c.value_c)) return;
+  portENTER_CRITICAL(&g_outdoor_mux);
+  g_outdoor = OutdoorValue{c.source, c.value_c, now_us(), true};
+  portEXIT_CRITICAL(&g_outdoor_mux);
+  notify(kNotifyOutdoor);
+}
+
 // ---- task -------------------------------------------------------------------
 
 void refresh_settings() {
@@ -141,6 +169,14 @@ void refresh_settings() {
     return;
   }
   g.sched.set_settings(v);
+}
+
+void take_outdoor() {
+  portENTER_CRITICAL(&g_outdoor_mux);
+  const OutdoorValue v = g_outdoor;
+  g_outdoor.pending = false;
+  portEXIT_CRITICAL(&g_outdoor_mux);
+  if (v.pending) g.sched.set_outdoor(v.source, v.value_c, v.at_us);
 }
 
 void task_main(void*) {
@@ -165,10 +201,12 @@ void task_main(void*) {
       bits = 0;
     }
     if (bits & kNotifyConfig) refresh_settings();
+    if (bits & kNotifyOutdoor) take_outdoor();
     if (bits & kNotifyRepublish) g.sched.republish();
 #if defined(E4M_BSEC2)
     if (bits & kNotifySaveState) g.backend.save_state_now(now_us());
 #endif
+    g.sched.set_wall_clock(static_cast<int64_t>(std::time(nullptr)));
     wake = g.sched.tick(now_us());
   }
 }
@@ -183,7 +221,8 @@ bool start(const Deps& deps) {
   }
   g.deps = deps;
   if (!g.i2c.open()) return false;
-  if (!bus::subscribe(bus::Base::Sys, on_sys, nullptr)) {
+  if (!bus::subscribe(bus::Base::Sys, on_sys, nullptr) ||
+      !bus::subscribe(bus::Base::Cmd, on_cmd, nullptr)) {
     ESP_LOGE(kTag, "bus subscribe failed");
     return false;
   }
