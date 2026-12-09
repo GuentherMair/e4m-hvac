@@ -24,11 +24,14 @@ struct NetSettings {
   // (units::Dst: 0 none, 1 EU, 2 US/Canada, 3 Australia, 4 New Zealand).
   int16_t tz_offset_min = 0;
   uint8_t tz_dst = 0;
+  // Anyone on the station side may read GET /api/state without a login.
+  bool public_state = false;
 
   friend bool operator==(const NetSettings& a, const NetSettings& b) {
     return a.hostname == b.hostname && a.ssid == b.ssid && a.psk == b.psk &&
            a.ntp_server == b.ntp_server &&
-           a.tz_offset_min == b.tz_offset_min && a.tz_dst == b.tz_dst;
+           a.tz_offset_min == b.tz_offset_min && a.tz_dst == b.tz_dst &&
+           a.public_state == b.public_state;
   }
 };
 
@@ -42,6 +45,7 @@ struct NetPatch {
   std::optional<std::string_view> ntp_server;
   std::optional<int32_t> tz_offset_min;
   std::optional<int32_t> tz_dst;
+  std::optional<bool> public_state;
 };
 
 // What may leave the device (REST, logs): secrets only as booleans.
@@ -52,6 +56,7 @@ struct NetPublic {
   FixedString<kHostMax> ntp_server;
   int16_t tz_offset_min = 0;
   uint8_t tz_dst = 0;
+  bool public_state = false;
 };
 
 NetPublic public_view(const NetSettings& v);
@@ -62,7 +67,7 @@ struct NetCodec {
   using Public = NetPublic;
   static constexpr ConfigGroup kGroup = ConfigGroup::Net;
   static constexpr const char* kKey = "net";
-  static constexpr uint8_t kVersion = 2;  // 1: no time zone
+  static constexpr uint8_t kVersion = 3;  // 1: no time zone, 2: no public_state
   static constexpr size_t kMaxPayload = 200;
 
   static Value defaults(const DeviceContext& ctx);

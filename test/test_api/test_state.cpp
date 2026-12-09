@@ -210,6 +210,25 @@ void test_never_prints_nan_inf_or_null() {
   TEST_ASSERT_TRUE(d.parse(j, kBig).ok());
 }
 
+void test_the_humidity_gate_is_named_or_omitted() {
+  StateSnapshot s = example();
+  for (const auto& row : {std::pair<RhGate, const char*>{RhGate::Active, "active"},
+                          {RhGate::NoSource, "no_source"},
+                          {RhGate::NoValue, "no_value"},
+                          {RhGate::Warm, "warm"},
+                          {RhGate::Summer, "summer"},
+                          {RhGate::NoClock, "no_clock"}}) {
+    s.env.reading.rh_gate = row.first;
+    const std::string want = std::string("\"vent_rh\":\"") + row.second + "\"";
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(render(s).c_str(), want.c_str()), row.second);
+  }
+  s.env.reading.rh_gate = RhGate::Unknown;
+  TEST_ASSERT_NULL(strstr(render(s).c_str(), "vent_rh"));
+  s.env.reading.rh_gate = RhGate::Warm;
+  s.env.have_reading = false;  // no reading, nothing to show
+  TEST_ASSERT_NULL(strstr(render(s).c_str(), "vent_rh"));
+}
+
 void test_the_outdoor_temperature_is_shown_only_when_known() {
   StateSnapshot s = example();
   s.env.reading.outdoor_c = -3.54f;
@@ -496,6 +515,7 @@ void run_state_tests() {
   RUN_TEST(test_demand_flags_need_a_reading);
   RUN_TEST(test_never_prints_nan_inf_or_null);
   RUN_TEST(test_the_outdoor_temperature_is_shown_only_when_known);
+  RUN_TEST(test_the_humidity_gate_is_named_or_omitted);
   RUN_TEST(test_the_clock_is_reported_only_when_it_is_valid);
   RUN_TEST(test_hvac_never_connected);
   RUN_TEST(test_hvac_link_lost_keeps_last_values_flagged_stale);

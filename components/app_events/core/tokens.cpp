@@ -18,6 +18,8 @@ constexpr std::array<std::string_view, 7> kWideVane = {
     "ll", "l", "c", "r", "rr", "split", "swing"};
 constexpr std::array<std::string_view, 3> kOutdoorSource = {"none", "mqtt",
                                                             "rest"};
+constexpr std::array<std::string_view, 7> kRhGate = {
+    "unknown", "active", "no_source", "no_value", "warm", "summer", "no_clock"};
 
 // Table index equals the enum value. Out of range yields an empty token.
 template <typename E, std::size_t N>
@@ -70,6 +72,7 @@ std::string_view to_token(WideVane v) { return token_of(kWideVane, v); }
 std::string_view to_token(OutdoorSource v) {
   return token_of(kOutdoorSource, v);
 }
+std::string_view to_token(RhGate v) { return token_of(kRhGate, v); }
 
 std::optional<Power> parse_power(std::string_view s) {
   return parse_with<Power>(kPower, s);

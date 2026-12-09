@@ -175,18 +175,30 @@ main[data-power=off] { --ac: var(--mut); }
 .tab[aria-selected=true][data-bad] { box-shadow: inset 0 3px 0 var(--bad); }
 .tab[data-bad] .i { color: var(--bad); }
 .panel { display: grid; gap: .8rem; }
+.note {
+  display: flex; align-items: flex-start; gap: .5rem; margin: 0; padding: .5rem .7rem; color: var(--mut);
+  font-size: .85rem; border: 1px solid var(--line); border-radius: .6rem;
+}
+.note .i { inline-size: 1.2rem; block-size: 1.2rem; color: var(--warn); }
+.fld.dim { opacity: .5; }
+.live { font-size: 1.4rem; font-weight: 500; font-variant-numeric: tabular-nums; padding-inline: .2rem; }
 .ft { display: flex; align-items: center; gap: .5rem; color: var(--mut); font-size: .85rem; }
 .ft .i { inline-size: 1.2rem; block-size: 1.2rem; }
 .in { display: flex; align-items: center; gap: .5rem; }
 .in input { flex: 1; min-inline-size: 0; }
-input[type=text], input[type=password], input[type=number] {
-  inline-size: 100%; min-block-size: var(--tap); padding-inline: .8rem; font: inherit;
+input[type=text], input[type=password], input[type=number], select {
+  inline-size: 100%; block-size: var(--tap); padding-block: 0; padding-inline: .8rem; font: inherit;
   color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: .6rem;
 }
+/* No native look: Safari ignores the height of a native select. */
 select {
-  inline-size: 100%; min-block-size: var(--tap); padding-inline: .8rem; font: inherit;
-  color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: .6rem;
+  appearance: none; -webkit-appearance: none; padding-inline-end: 2.4rem; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 1.3rem) 50%, calc(100% - 1rem) 50%;
+  background-size: .3rem .3rem; background-repeat: no-repeat;
 }
+[dir=rtl] select { background-position: 1rem 50%, 1.3rem 50%; }
 input:disabled { opacity: .5; }
 .ferr { color: var(--bad); min-block-size: 1em; }
 .hint { color: var(--mut); }

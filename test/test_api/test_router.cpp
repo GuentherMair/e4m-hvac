@@ -527,6 +527,8 @@ struct MiniRig {
         {api::Method::Post, "/api/closed", api::AuthClass::Session,
          api::RouteKind::Handler, api::BodyMode::JsonOptional,
          &counting_handler},
+        {api::Method::Get, "/api/readable", api::AuthClass::Read,
+         api::RouteKind::Handler, api::BodyMode::None, &counting_handler},
         {api::Method::Get, "/api/setupish", api::AuthClass::Setup,
          api::RouteKind::Handler, api::BodyMode::None, &counting_handler},
         {api::Method::Get, "/api/silent", api::AuthClass::None,
@@ -548,6 +550,39 @@ struct MiniRig {
   auth::SessionTable sessions;
   api::Router router;
 };
+
+struct OpenSwitch final : api::IOpenRead {
+  bool on = false;
+  bool open_read() const override { return on; }
+};
+
+// A Read route is closed until the router is given a switch AND it is on.
+void test_read_routes_stay_closed_without_a_switch() {
+  MiniRig m;
+  api::Response resp;
+  m.send(get("/api/readable"), resp);
+  TEST_ASSERT_EQUAL_UINT16(401, resp.status);
+
+  OpenSwitch sw;
+  m.router.set_open_read(&sw);
+  m.send(get("/api/readable"), resp);
+  TEST_ASSERT_EQUAL_UINT16(401, resp.status);
+  TEST_ASSERT_EQUAL_INT(0, g_calls);
+
+  sw.on = true;
+  m.send(get("/api/readable"), resp);
+  TEST_ASSERT_EQUAL_UINT16(200, resp.status);
+  m.send(get("/api/readable").ap(), resp);
+  TEST_ASSERT_EQUAL_UINT16(401, resp.status);
+  m.send(get("/api/closed"), resp);  // the switch opens nothing else
+  TEST_ASSERT_EQUAL_UINT16(401, resp.status);
+  TEST_ASSERT_EQUAL_INT(1, g_calls);
+
+  sw.on = false;  // read again on every request
+  m.send(get("/api/readable"), resp);
+  TEST_ASSERT_EQUAL_UINT16(401, resp.status);
+  TEST_ASSERT_EQUAL_INT(1, g_calls);
+}
 
 void test_handler_never_runs_before_authorize_allows() {
   MiniRig m;
@@ -668,6 +703,7 @@ void run_router_tests() {
   RUN_TEST(test_hello_states_of_an_unclaimed_device);
   RUN_TEST(test_hello_name_is_json_escaped);
   RUN_TEST(test_handler_never_runs_before_authorize_allows);
+  RUN_TEST(test_read_routes_stay_closed_without_a_switch);
   RUN_TEST(test_asset_routes_obey_their_auth_class_too);
   RUN_TEST(test_a_silent_handler_still_gets_a_reply);
   RUN_TEST(test_a_broken_body_is_replaced_by_500);

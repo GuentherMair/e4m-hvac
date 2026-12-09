@@ -33,6 +33,7 @@ constexpr Out F = Out::Err403Forbidden;
 constexpr AuthClass kNone = AuthClass::None;
 constexpr AuthClass kSess = AuthClass::Session;
 constexpr AuthClass kSetup = AuthClass::Setup;
+constexpr AuthClass kRead = AuthClass::Read;
 constexpr Interface kSta = Interface::Sta;
 constexpr Interface kAp = Interface::Ap;
 
@@ -173,7 +174,7 @@ void test_default_constructed_values_deny() {
 // Corrupted enum values (memory damage, a new route class forgotten here)
 // fail closed or behave like the strictest known value.
 void test_out_of_range_enums_fail_closed() {
-  for (int v = 3; v < 256; ++v) {
+  for (int v = 4; v < 256; ++v) {
     Request r;
     r.route_class = static_cast<AuthClass>(v);
     r.method = Method::Get;
@@ -219,7 +220,7 @@ const Route kRoutes[] = {
     {Method::Get, "/api/hello", kNone},
     {Method::Post, "/api/login", kNone},
     {Method::Post, "/api/logout", kSess},
-    {Method::Get, "/api/state", kSess},
+    {Method::Get, "/api/state", kRead},
     {Method::Get, "/api/events", kSess},
     {Method::Post, "/api/hvac", kSess},
     {Method::Post, "/api/hvac/remote_temp", kSess},
@@ -256,8 +257,9 @@ void test_state_changing_routes_need_session_and_header() {
     r.has_x_e4m_header = false;
     const Decision no_hdr = authorize(r);
     const bool expect_ok_no_hdr = rt.cls == kNone ? !mutating
-                                  : rt.cls == kSess ? !mutating
-                                                    : false;
+                                  : rt.cls == kSess || rt.cls == kRead
+                                      ? !mutating
+                                      : false;
     TEST_ASSERT_EQUAL_MESSAGE(expect_ok_no_hdr, no_hdr.allowed(), rt.path);
     if (mutating && rt.cls == kSess) {
       TEST_ASSERT_EQUAL_STRING_MESSAGE(
@@ -266,6 +268,70 @@ void test_state_changing_routes_need_session_and_header() {
     r.has_x_e4m_header = true;
     TEST_ASSERT_EQUAL_MESSAGE(rt.cls != kSetup, authorize(r).allowed(),
                               rt.path);
+  }
+}
+
+// Read: a session as for Session; without one, GET/HEAD only, and only when
+// the owner allows it and the request came in on the station side.
+void test_read_routes_open_only_for_safe_station_requests_when_enabled() {
+  struct ReadRow {
+    bool session;
+    bool open;
+    Interface iface;
+    Out safe;
+    Out mut_hdr;
+    Out mut_nohdr;
+  };
+  const ReadRow rows[] = {
+      {false, false, kSta, U, U, U}, {false, false, kAp, U, U, U},
+      {false, true, kSta, A, U, U},  {false, true, kAp, U, U, U},
+      {true, false, kSta, A, A, C},  {true, false, kAp, A, A, C},
+      {true, true, kSta, A, A, C},   {true, true, kAp, A, A, C},
+  };
+  int cases = 0;
+  for (const ReadRow& row : rows) {
+    for (Method m : kMethods) {
+      for (bool hdr : {false, true}) {
+        for (bool setup : {false, true}) {
+          Request r;
+          r.route_class = kRead;
+          r.method = m;
+          r.has_x_e4m_header = hdr;
+          r.session_valid = row.session;
+          r.open_read = row.open;
+          r.setup_mode_active = setup;
+          r.iface = row.iface;
+          check(r, is_safe(m) ? row.safe : (hdr ? row.mut_hdr : row.mut_nohdr),
+                "read");
+          ++cases;
+        }
+      }
+    }
+  }
+  TEST_ASSERT_EQUAL_INT(8 * 6 * 2 * 2, cases);
+}
+
+// The switch concerns Read routes only.
+void test_open_read_does_not_open_any_other_class() {
+  for (AuthClass cls : {kNone, kSess, kSetup}) {
+    for (Method m : kMethods) {
+      for (bool session : {false, true}) {
+        for (bool setup : {false, true}) {
+          for (Interface iface : {kSta, kAp}) {
+            Request off;
+            off.route_class = cls;
+            off.method = m;
+            off.has_x_e4m_header = true;
+            off.session_valid = session;
+            off.setup_mode_active = setup;
+            off.iface = iface;
+            Request on = off;
+            on.open_read = true;
+            TEST_ASSERT_EQUAL(authorize(off).verdict, authorize(on).verdict);
+          }
+        }
+      }
+    }
   }
 }
 
@@ -300,5 +366,7 @@ void run_authorize_tests() {
   RUN_TEST(test_default_constructed_values_deny);
   RUN_TEST(test_out_of_range_enums_fail_closed);
   RUN_TEST(test_state_changing_routes_need_session_and_header);
+  RUN_TEST(test_read_routes_open_only_for_safe_station_requests_when_enabled);
+  RUN_TEST(test_open_read_does_not_open_any_other_class);
   RUN_TEST(test_setup_routes_only_in_open_setup_window_on_ap);
 }

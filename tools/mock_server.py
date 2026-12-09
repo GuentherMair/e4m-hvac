@@ -177,6 +177,7 @@ def topic_problem(s, key, max_bytes):
 # ---- outdoor input, season and time zone -----------------------------------
 
 OUT_SOURCES = ("none", "mqtt", "rest")
+OUTDOOR_C = 4.0  # what the simulated outdoor sensor reports
 DST_RULES = ("none", "eu", "us", "au", "nz")
 # key: (min, max, default)
 OUTDOOR_FIELDS = {
@@ -383,7 +384,8 @@ class Device:
     def defaults(self):
         self.cfg = {
             "net": {"hostname": "hvac-a1b2c3", "ssid": "Home-WiFi", "psk": "secretsecret",
-                    "ntp_server": "pool.ntp.org", "tz_offset_min": 0, "tz_dst": "none"},
+                    "ntp_server": "pool.ntp.org", "tz_offset_min": 0, "tz_dst": "none",
+                    "public_state": False},
             "mqtt": {"host": "mqtt.local", "port": 1883, "user": "", "password": "",
                      "base_topic": "e4m/{host}", "discovery": True,
                      "discovery_prefix": "homeassistant", "env_interval_s": 30},
@@ -512,8 +514,21 @@ class Device:
             if v is not None:
                 j[k] = v  # omitted while unknown
         if self.cfg["env"]["out_src"] != "none":
-            j["outdoor"] = 4.0  # the simulated outdoor sensor
+            j["outdoor"] = OUTDOOR_C
+        j["vent_rh"] = self.rh_gate(j["dew_point"])
         return j
+
+    def rh_gate(self, dew_point):
+        """Why humidity does or does not switch `ventilate`, as the device says."""
+        c = self.cfg["env"]
+        if c["out_src"] != "none":
+            return "active" if OUTDOOR_C < dew_point else "warm"
+        if not c["season_on"]:
+            return "no_source"
+        month = time.gmtime(time.time() + self.cfg["net"]["tz_offset_min"] * 60).tm_mon
+        a, b = c["winter_from"], c["winter_to"]
+        winter = a <= month <= b if a <= b else month >= a or month <= b
+        return "active" if winter else "summer"
 
     def demand_value(self, key):
         """The simulated flag, or what /mock/set forced (None = unknown)."""
@@ -768,6 +783,9 @@ def apply_net(dev, patch):
     v = opt_token(patch, "tz_dst", DST_RULES)
     if v is not None:
         c["tz_dst"] = v
+    v = opt_bool(patch, "public_state")
+    if v is not None:
+        c["public_state"] = v
     return c
 
 
@@ -871,7 +889,8 @@ APPLY = {"net": apply_net, "mqtt": apply_mqtt, "unit": apply_unit, "env": apply_
 
 # ---- routing ---------------------------------------------------------------
 
-NONE, SESSION, SETUP = "none", "session", "setup"
+# READ: a session, or anyone on the station side while net.public_state is on.
+NONE, SESSION, SETUP, READ = "none", "session", "setup", "read"
 JSON_BODY, JSON_OPT, STREAM, NO_BODY = "json", "json?", "stream", "none"
 
 
@@ -921,7 +940,7 @@ def build_routes():
         dev.sessions.pop(req.sid, None)
         return 204, None, {"Set-Cookie": "sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"}
 
-    @route("GET", "/api/state", SESSION, NO_BODY)
+    @route("GET", "/api/state", READ, NO_BODY)
     def state(dev, req):
         return 200, dev.state()
 
@@ -1245,6 +1264,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         dev = self.dev
         if auth == SESSION and not dev.valid_session(self.sid()):
             raise ApiErr(401, "auth")
+        if auth == READ and not dev.valid_session(self.sid()):
+            open_read = dev.cfg["net"]["public_state"] and self.command in ("GET", "HEAD")
+            if not (open_read and self.iface() == "sta"):
+                raise ApiErr(401, "auth")
         if auth == SETUP and not (dev.setup_active and self.iface() == "ap"):
             raise ApiErr(403, "forbidden")
         if self.command not in ("GET", "HEAD") and self.headers.get("X-E4M") != "1":

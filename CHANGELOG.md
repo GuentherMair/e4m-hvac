@@ -1,10 +1,10 @@
 # Changelog
 
 Notable changes to the e4m-hvac firmware (called esp4mitsubishi up to 1.0.1),
-newest first. Each version matches its git tag (`v1.0.2`) and `PROJECT_VER` in
+newest first. Each version matches its git tag (`v1.1.0`) and `PROJECT_VER` in
 `CMakeLists.txt`.
 
-## Unreleased
+## 1.1.0 – 2026-12-09
 
 **Behaviour change:** humidity no longer switches `ventilate` unless you set
 up an outdoor source or the winter months (Setup → Sensor → Outdoor). Until
@@ -26,13 +26,33 @@ settings keep their values; the new ones start at these defaults.
   unit once the time server has answered, and the outdoor temperature when
   there is one. `GET /api/state` gains `sys.time` and `env.outdoor`.
 - The web UI has a new selection field and shows only the outdoor fields that
-  fit the chosen source. All 30 languages have the 15 new texts (machine
-  translated, like the rest).
+  fit the chosen source. All 30 languages have the 23 new texts of this release
+  (machine translated, like the rest).
 - Setup → Sensor groups Ventilate, Humidify and Outdoor in three tabs, each
   with its icon. The arrow keys, Home and End move between tabs. A value that
   is invalid or rejected in a tab that is not showing brings that tab forward.
-- Settings groups `env` (v3) and `net` (v2) grow new fields; REST, the web UI
-  and the mock server follow `docs/spec/settings.md` and `rest-api.md`.
+  The Outdoor tab shows the last outdoor value, read-only and live, in the
+  unit's temperature scale; a dash means the value is missing or older than
+  the max age.
+- New switch "State without login" in Setup → Device (`net.public_state`, off
+  by default): while on, `GET /api/state` answers without a login from the
+  station side, so a controller such as a ventilation unit can read
+  `env.ventilate` and `env.humidify` directly. Only that read opens: the event
+  stream, logs, settings and every change still need a session, and so does
+  the setup access point. Stored `net` settings from earlier versions load
+  with the switch off.
+- Dropdowns are drawn at the same height as the text and number inputs
+  (they were shorter); the arrow is now drawn by the page, so browsers that
+  ignore the height of a native select look the same.
+- The Ventilate tab greys out the humidity thresholds and says why while
+  humidity cannot switch `ventilate`: no outdoor source or winter months, no
+  fresh outdoor value, outdoor temperature above the room's dew point, outside
+  the winter months, or clock not set. The thresholds stay editable. The
+  device reports the reason as `env.vent_rh` in `GET /api/state` and on the SSE
+  `env` event.
+- Settings groups `env` (v2 → v3) and `net` (v1 → v3) grow new fields and load
+  older stored values unchanged; REST, the web UI and the mock server follow
+  `docs/spec/settings.md` and `rest-api.md`.
 - The REST poller task, with its 8 KB stack, exists only while the REST source
   is selected: it is created at boot or by a settings change and ends itself
   when the source is switched off. Without REST that leaves 150.3 KB of free

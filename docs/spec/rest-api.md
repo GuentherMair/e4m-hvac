@@ -34,7 +34,7 @@ admin record changed while the key was derived. Codes are stable and
 | GET | `/api/hello` | none | `{name, fw, setup, auth_required, admin_set, auth_fault, lang}` |
 | POST | `/api/login` | none | body `{password}` (<= 1536 B) -> 204 + `Set-Cookie: sid` |
 | POST | `/api/logout` | session | 204, cookie cleared |
-| GET | `/api/state` | session | whole snapshot (below) |
+| GET | `/api/state` | session; none while `net.public_state` is on | whole snapshot (below); the open read is for the station side only |
 | GET | `/api/events` | session | SSE stream |
 | POST | `/api/hvac` | session | patch `{power?,mode?,setpoint?,fan?,vane?,wide_vane?}` -> `202 {"id":n}`; outcome arrives on SSE `cmd` |
 | POST | `/api/hvac/remote_temp` | session | `{"temp":21.5}` or `{"temp":null}` |
@@ -71,7 +71,14 @@ interface.
 `env.ventilate` and `env.humidify` (also on the SSE `env` event) are the demand
 flags of `sensors.md`, omitted while unknown. `env.outdoor` is the fresh
 outdoor temperature in C (like `env.temperature`), omitted without a source or
-while its value is missing or stale.
+while its value is missing or stale. The web UI shows it, read-only, as "Last
+value" on the Outdoor tab of Setup → Sensor.
+`env.vent_rh` (also on the SSE `env` event) says why humidity does or does not
+switch `ventilate` right now: `active`, `no_source`, `no_value`, `warm`,
+`summer` or `no_clock` (`sensors.md` "Humidity limits for `ventilate`"). It is
+omitted while the climate data is unusable. The Ventilate tab of Setup →
+Sensor greys out the humidity thresholds and shows the reason unless it is
+`active`.
 `sys.time` is the device clock: `epoch` in UTC seconds and `offset_min`, the
 offset in force now (daylight saving included, `net.tz_*`). It is omitted until
 SNTP has set the clock (not before 2024-01-01); the web UI shows the local
@@ -118,6 +125,15 @@ answers with all of them. `out_src` is `none`, `mqtt` or `rest`; `mqtt`
 without `out_topic` and `rest` without `out_url` answer `invalid` on that
 field. `/api/config/net` gained `tz_offset_min` (minutes, multiples of 15) and
 `tz_dst` (`none`, `eu`, `us`, `au`, `nz`).
+
+`net.public_state` (boolean, default `false`; "State without login" in Setup →
+Device) lets anyone on the station side `GET /api/state` without a session or
+cookie, for controllers that only read, such as a ventilation unit. The
+answer is the same document a session gets. Nothing else opens: the event
+stream, the logs, every config group and every change still need a session,
+and a request over the setup access point still gets 401. The switch is read on
+every request, so turning it off closes at once. The page and `GET /api/hello`
+are unchanged.
 
 ## SSE `/api/events`
 `Content-Type: text/event-stream`, `retry: 3000`. Events (data = JSON):

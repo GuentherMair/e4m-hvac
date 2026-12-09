@@ -14,6 +14,7 @@ namespace {
 using e4m::EnvReading;
 using e4m::kNaN;
 using e4m::OutdoorSource;
+using e4m::RhGate;
 using e4m::fakes::FakeClock;
 using namespace e4m::sensors;
 
@@ -376,6 +377,68 @@ void test_season_mode_does_not_report_an_outdoor_value() {
   TEST_ASSERT_TRUE(std::isnan(r.once(room(50.0f)).outdoor_c));
 }
 
+// --- why humidity counts or not (RhGate) ------------------------------------
+
+void test_the_gate_says_nothing_is_configured() {
+  Rig r;
+  TEST_ASSERT_TRUE(r.once(room(50.0f)).rh_gate == RhGate::NoSource);
+  r.in.month = 12;  // a known month changes nothing while the season is off
+  TEST_ASSERT_TRUE(r.once(room(50.0f)).rh_gate == RhGate::NoSource);
+}
+
+void test_the_gate_follows_the_season() {
+  Rig r;
+  r.th.season_on = true;
+  r.in.month = 7;
+  TEST_ASSERT_TRUE(r.once(room(50.0f)).rh_gate == RhGate::Summer);
+  r.in.month = 0;
+  TEST_ASSERT_TRUE(r.once(room(50.0f)).rh_gate == RhGate::NoClock);
+  r.in.month = 12;
+  TEST_ASSERT_TRUE(r.once(room(50.0f)).rh_gate == RhGate::Active);
+}
+
+void test_the_gate_follows_the_outdoor_feed() {
+  Rig none;
+  none.th.out_src = OutdoorSource::Rest;
+  TEST_ASSERT_TRUE(none.once(room(50.0f)).rh_gate == RhGate::NoValue);
+
+  Rig cold = outdoor_rig(-3.5f);
+  TEST_ASSERT_TRUE(cold.once(room(50.0f)).rh_gate == RhGate::Active);
+
+  Rig stale = outdoor_rig(-3.5f);
+  stale.th.out_max_age_s = 60;
+  stale.clock.advance_us(61 * kSec);
+  TEST_ASSERT_TRUE(stale.once(room(50.0f)).rh_gate == RhGate::NoValue);
+
+  // 21 C and 50 % have a dew point near 10 C: warmer outdoor air closes it.
+  Rig warm = outdoor_rig(25.0f);
+  TEST_ASSERT_TRUE(warm.once(room(50.0f)).rh_gate == RhGate::Warm);
+  Rig mild = outdoor_rig(9.0f);
+  TEST_ASSERT_TRUE(mild.once(room(50.0f)).rh_gate == RhGate::Active);
+}
+
+void test_a_source_wins_over_the_season_in_the_gate() {
+  Rig r = outdoor_rig(25.0f);
+  r.th.season_on = true;
+  r.in.month = 12;
+  TEST_ASSERT_TRUE(r.once(room(50.0f)).rh_gate == RhGate::Warm);
+}
+
+void test_the_gate_is_unknown_without_usable_climate_data() {
+  Rig r = outdoor_rig(-3.5f);
+  EnvReading broken = room(50.0f);
+  broken.valid_climate = false;
+  TEST_ASSERT_TRUE(r.once(broken).rh_gate == RhGate::Unknown);
+  TEST_ASSERT_TRUE(r.once(room(50.0f)).rh_gate == RhGate::Active);
+}
+
+void test_the_gate_does_not_depend_on_iaq_or_the_flag() {
+  Rig r;
+  TEST_ASSERT_TRUE(r.once(with_iaq(30.0f, 200.0f)).rh_gate == RhGate::NoSource);
+  expect_vent(r.hold(with_iaq(30.0f, 200.0f)), 1, "iaq alone switches");
+  TEST_ASSERT_TRUE(r.once(with_iaq(30.0f, 200.0f)).rh_gate == RhGate::NoSource);
+}
+
 void test_humidify_is_not_affected() {
   Rig r;
   TEST_ASSERT_EQUAL_INT8(1, r.hold(room(30.0f)).humidify);
@@ -413,5 +476,11 @@ void run_demand_outdoor_tests() {
   RUN_TEST(test_the_season_is_ignored_while_a_source_is_set);
   RUN_TEST(test_the_reading_reports_a_usable_outdoor_value_only);
   RUN_TEST(test_season_mode_does_not_report_an_outdoor_value);
+  RUN_TEST(test_the_gate_says_nothing_is_configured);
+  RUN_TEST(test_the_gate_follows_the_season);
+  RUN_TEST(test_the_gate_follows_the_outdoor_feed);
+  RUN_TEST(test_a_source_wins_over_the_season_in_the_gate);
+  RUN_TEST(test_the_gate_is_unknown_without_usable_climate_data);
+  RUN_TEST(test_the_gate_does_not_depend_on_iaq_or_the_flag);
   RUN_TEST(test_humidify_is_not_affected);
 }

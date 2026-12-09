@@ -96,6 +96,13 @@ class ISetupState {
   virtual bool setup_active() const = 0;
 };
 
+// The owner's switch for routes of class AuthClass::Read.
+class IOpenRead {
+ public:
+  virtual ~IOpenRead() = default;
+  virtual bool open_read() const = 0;
+};
+
 // The glue must send `resp` for Action::Respond; for the other actions the
 // request is authorised and `resp` is untouched (status 0).
 class Router {
@@ -110,6 +117,9 @@ class Router {
 
   // False when full or the group is empty.
   bool add_group(const RouteGroup& group);
+
+  // Without one, Read routes need a session like any other.
+  void set_open_read(const IOpenRead* open) { open_read_ = open; }
 
   // `head` is the request without its body. Access, header and gate checks
   // happen here; handle() repeats them once the body is in.
@@ -135,6 +145,7 @@ class Router {
   const IClock& clock_;
   auth::SessionTable& sessions_;
   const ISetupState& setup_;
+  const IOpenRead* open_read_ = nullptr;
   std::array<RouteGroup, kMaxGroups> groups_{};
   size_t group_count_ = 0;
 };

@@ -5,7 +5,7 @@
 
 namespace e4m::auth {
 
-enum class AuthClass : uint8_t { None, Session, Setup };
+enum class AuthClass : uint8_t { None, Session, Setup, Read };
 enum class Method : uint8_t { Get, Head, Post, Put, Delete, Other };
 enum class Interface : uint8_t { Sta, Ap };
 
@@ -18,6 +18,7 @@ struct Request {
   bool session_valid = false;     // valid `sid` cookie
   bool setup_mode_active = false;
   Interface iface = Interface::Sta;
+  bool open_read = false;         // the owner allows reads without a login
 };
 
 // Allow is not the zero value: a default Decision denies (fail closed).
@@ -52,7 +53,9 @@ struct Decision {
 // The ONE access decision for every route (handlers never check auth).
 // 1. Route gate: Session needs a valid session (else 401 auth); Setup needs
 //    setup mode active AND the SoftAP interface (else 403 forbidden), a
-//    session does not substitute; None is open. Unknown class: 403.
+//    session does not substitute; None is open. Read is a Session route that
+//    GET/HEAD may also reach without one when `open_read` is set and the
+//    request came in on the station side. Unknown class: 403.
 // 2. CSRF: every method other than GET/HEAD needs X-E4M, for all classes
 //    including `None` (login) and Setup; else 403 csrf.
 // The gate runs first, so anonymous clients learn nothing about headers.

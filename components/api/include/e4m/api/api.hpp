@@ -51,8 +51,19 @@ class Api {
   OtaUpload* ota() const { return platform_.ota; }
 
  private:
+  // Reads the switch under the locks the glue holds for every request.
+  class OpenRead final : public IOpenRead {
+   public:
+    explicit OpenRead(const settings::Settings& s) : settings_(s) {}
+    bool open_read() const override { return settings_.net().public_state; }
+
+   private:
+    const settings::Settings& settings_;
+  };
+
   PlatformCtx platform_;
   ProductCtx product_;
+  OpenRead open_read_;
   Router router_;
 };
 

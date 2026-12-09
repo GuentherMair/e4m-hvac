@@ -894,7 +894,7 @@ static void test_net_version_1_blobs_load_with_utc() {
   NetPatch p;
   p.tz_offset_min = 60;
   TEST_ASSERT_TRUE(g.update(p).changed);
-  TEST_ASSERT_EQUAL_UINT8(2, r.store.raw("net")[0]);
+  TEST_ASSERT_EQUAL_UINT8(3, r.store.raw("net")[0]);
   GroupStore<NetCodec> again(r.store, &r.sink, kCtx);
   TEST_ASSERT_TRUE(again.load() == LoadStatus::Ok);
   TEST_ASSERT_EQUAL_STRING("home", again.get().ssid.c_str());
@@ -930,6 +930,65 @@ static void test_net_malformed_version_2_blobs_fall_back() {
     GroupStore<NetCodec> g(r.store, &r.sink, kCtx);
     TEST_ASSERT_TRUE_MESSAGE(g.load() == LoadStatus::BadPayload, row.what);
     TEST_ASSERT_EQUAL_INT16(0, g.get().tz_offset_min);
+  }
+}
+
+static void test_net_public_state_is_off_by_default_and_round_trips() {
+  TEST_ASSERT_FALSE(NetCodec::defaults(kCtx).public_state);
+  Rig r;
+  GroupStore<NetCodec> g(r.store, &r.sink, kCtx);
+  g.load();
+  TEST_ASSERT_FALSE(public_view(g.get()).public_state);
+  NetPatch p;
+  p.public_state = true;
+  expect_ok(errs_of<NetCodec>(p), "public_state");
+  TEST_ASSERT_TRUE(g.update(p).changed);
+  TEST_ASSERT_FALSE_MESSAGE(g.update(p).changed, "same value, no write");
+  GroupStore<NetCodec> again(r.store, &r.sink, kCtx);
+  TEST_ASSERT_TRUE(again.load() == LoadStatus::Ok);
+  TEST_ASSERT_TRUE(again.get().public_state);
+  TEST_ASSERT_TRUE(public_view(again.get()).public_state);
+  p.public_state = false;
+  TEST_ASSERT_TRUE(again.update(p).changed);
+  TEST_ASSERT_FALSE(again.get().public_state);
+  // Only the switch changes: nothing else is touched.
+  TEST_ASSERT_EQUAL_STRING("pool.ntp.org", again.get().ntp_server.c_str());
+}
+
+// What the version 2 firmware wrote: no public_state. The switch stays off.
+static void test_net_version_2_blobs_load_with_the_switch_off() {
+  const std::vector<uint8_t> v2 = {2, 2, 'h', '1', 0, 0, 0, 0x3C, 0, 1};
+  Rig r;
+  r.store.put_raw("net", env_blob(v2));
+  GroupStore<NetCodec> g(r.store, &r.sink, kCtx);
+  TEST_ASSERT_TRUE(g.load() == LoadStatus::Ok);
+  TEST_ASSERT_EQUAL_UINT(0, r.store.write_attempts());
+  TEST_ASSERT_EQUAL_INT16(60, g.get().tz_offset_min);
+  TEST_ASSERT_EQUAL_UINT8(1, g.get().tz_dst);
+  TEST_ASSERT_FALSE(g.get().public_state);
+}
+
+static void test_net_malformed_version_3_blobs_fall_back() {
+  const std::vector<uint8_t> v3 = {3, 2, 'h', '1', 0, 0, 0, 0x3C, 0, 1, 1};
+  Rig r;
+  r.store.put_raw("net", env_blob(v3));
+  GroupStore<NetCodec> ok(r.store, &r.sink, kCtx);
+  TEST_ASSERT_TRUE(ok.load() == LoadStatus::Ok);
+  TEST_ASSERT_TRUE(ok.get().public_state);
+  std::vector<std::pair<const char*, std::vector<uint8_t>>> rows;
+  std::vector<uint8_t> b = v3;
+  b.back() = 2;
+  rows.push_back({"switch is not 0 or 1", b});
+  rows.push_back({"v2 payload tagged v3", {3, 2, 'h', '1', 0, 0, 0, 0x3C, 0, 1}});
+  rows.push_back({"truncated", {v3.begin(), v3.end() - 1}});
+  b = v3;
+  b.push_back(0);
+  rows.push_back({"trailing byte", b});
+  for (const auto& row : rows) {
+    r.store.put_raw("net", env_blob(row.second));
+    GroupStore<NetCodec> g(r.store, &r.sink, kCtx);
+    TEST_ASSERT_TRUE_MESSAGE(g.load() == LoadStatus::BadPayload, row.first);
+    TEST_ASSERT_FALSE(g.get().public_state);
   }
 }
 
@@ -1336,6 +1395,9 @@ void run_groups_tests() {
   RUN_TEST(test_net_time_zone_round_trip_and_public_view);
   RUN_TEST(test_net_version_1_blobs_load_with_utc);
   RUN_TEST(test_net_malformed_version_2_blobs_fall_back);
+  RUN_TEST(test_net_public_state_is_off_by_default_and_round_trips);
+  RUN_TEST(test_net_version_2_blobs_load_with_the_switch_off);
+  RUN_TEST(test_net_malformed_version_3_blobs_fall_back);
   RUN_TEST(test_net_string_bounds);
   RUN_TEST(test_net_format_errors);
   RUN_TEST(test_net_secret_is_write_only_with_keep_set_clear);

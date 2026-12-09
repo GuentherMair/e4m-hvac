@@ -174,6 +174,18 @@ void test_out_of_range_enum_has_no_token() {
   TEST_ASSERT_TRUE(to_token(static_cast<WideVane>(9)).empty());
 }
 
+void test_humidity_gate_tokens() {
+  const struct { RhGate g; const char* tok; } rows[] = {
+      {RhGate::Unknown, "unknown"}, {RhGate::Active, "active"},
+      {RhGate::NoSource, "no_source"}, {RhGate::NoValue, "no_value"},
+      {RhGate::Warm, "warm"}, {RhGate::Summer, "summer"},
+      {RhGate::NoClock, "no_clock"}};
+  for (const auto& row : rows) {
+    TEST_ASSERT_EQUAL_STRING(row.tok, std::string(to_token(row.g)).c_str());
+  }
+  TEST_ASSERT_TRUE(to_token(static_cast<RhGate>(7)).empty());
+}
+
 void test_outdoor_source_tokens() {
   TEST_ASSERT_EQUAL_STRING("none", std::string(to_token(OutdoorSource::None)).c_str());
   TEST_ASSERT_EQUAL_STRING("mqtt", std::string(to_token(OutdoorSource::Mqtt)).c_str());
@@ -205,6 +217,7 @@ int main() {
   RUN_TEST(test_embedded_nul_rejected);
   RUN_TEST(test_partial_and_cross_type_rejected);
   RUN_TEST(test_out_of_range_enum_has_no_token);
+  RUN_TEST(test_humidity_gate_tokens);
   RUN_TEST(test_outdoor_source_tokens);
   return UNITY_END();
 }

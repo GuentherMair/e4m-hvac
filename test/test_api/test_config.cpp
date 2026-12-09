@@ -25,7 +25,7 @@ void test_get_defaults_golden() {
   Rig rig;
   EQ_STR("{\"hostname\":\"hvac-000000\",\"ssid\":\"\",\"psk_set\":false,"
          "\"ntp_server\":\"pool.ntp.org\",\"tz_offset_min\":0,"
-         "\"tz_dst\":\"none\"}",
+         "\"tz_dst\":\"none\",\"public_state\":false}",
          cfg_get(rig, "net").body);
   EQ_STR("{\"host\":\"\",\"port\":1883,\"user\":\"\",\"password_set\":false,"
          "\"base_topic\":\"e4m/{host}\",\"discovery\":true,"
@@ -71,7 +71,7 @@ void test_net_put_sets_values_and_hides_the_psk() {
   TEST_ASSERT_EQUAL_UINT16(200, a.status);
   EQ_STR("{\"hostname\":\"unit-1\",\"ssid\":\"Home Net\",\"psk_set\":true,"
          "\"ntp_server\":\"time.example.org\",\"tz_offset_min\":0,"
-         "\"tz_dst\":\"none\"}",
+         "\"tz_dst\":\"none\",\"public_state\":false}",
          a.body);
   EQ_STR("wifi-secret-123", rig.settings.net().psk.view());
   TEST_ASSERT_EQUAL_UINT(1, rig.changes.count(ConfigGroup::Net));
@@ -395,7 +395,7 @@ void test_net_time_zone_round_trip() {
   TEST_ASSERT_EQUAL_UINT16(200, a.status);
   EQ_STR("{\"hostname\":\"hvac-000000\",\"ssid\":\"\",\"psk_set\":false,"
          "\"ntp_server\":\"pool.ntp.org\",\"tz_offset_min\":-345,"
-         "\"tz_dst\":\"us\"}",
+         "\"tz_dst\":\"us\",\"public_state\":false}",
          a.body);
   TEST_ASSERT_EQUAL_INT16(-345, rig.settings.net().tz_offset_min);
   TEST_ASSERT_EQUAL_UINT8(2, rig.settings.net().tz_dst);
@@ -406,6 +406,52 @@ void test_net_time_zone_round_trip() {
     TEST_ASSERT_NOT_NULL(
         strstr(b.body.c_str(), (std::string("\"tz_dst\":\"") + t + "\"").c_str()));
   }
+}
+
+void test_public_state_switches_anonymous_reads_of_the_state() {
+  Rig rig;
+  auto anon = [&](const char* path) { return rig.send(get(path)).status; };
+  // Off by default: the state needs a session like everything else.
+  TEST_ASSERT_EQUAL_UINT16(401, anon("/api/state"));
+  const Reply g = cfg_get(rig, "net");
+  TEST_ASSERT_NOT_NULL(strstr(g.body.c_str(), "\"public_state\":false"));
+
+  const Reply on = cfg_put(rig, "net", "{\"public_state\":true}");
+  TEST_ASSERT_EQUAL_UINT16(200, on.status);
+  TEST_ASSERT_NOT_NULL(strstr(on.body.c_str(), "\"public_state\":true"));
+  TEST_ASSERT_TRUE(rig.settings.net().public_state);
+  TEST_ASSERT_EQUAL_UINT(1, rig.changes.count(ConfigGroup::Net));
+
+  // Same body as with a session; the station side only.
+  const Reply open = rig.send(get("/api/state"));
+  TEST_ASSERT_EQUAL_UINT16(200, open.status);
+  EQ_STR(rig.send(get("/api/state").session(rig.new_session())).body, open.body);
+  TEST_ASSERT_EQUAL_UINT16(401, rig.send(get("/api/state").ap()).status);
+
+  // Nothing else opens: other reads, the stream, and every change.
+  for (const char* path : {"/api/events", "/api/config/net", "/api/config/env",
+                           "/api/config/unit", "/api/log"}) {
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(401, anon(path), path);
+  }
+  TEST_ASSERT_EQUAL_UINT16(
+      401, rig.send(post("/api/hvac", "{\"power\":\"off\"}")).status);
+  TEST_ASSERT_EQUAL_UINT16(401, rig.send(put("/api/config/net", "{}")).status);
+  TEST_ASSERT_EQUAL_UINT16(401, rig.send(post("/api/reboot", "{}")).status);
+
+  // Off again: closed at the next request.
+  cfg_put(rig, "net", "{\"public_state\":false}");
+  TEST_ASSERT_EQUAL_UINT16(401, anon("/api/state"));
+}
+
+void test_public_state_must_be_a_boolean() {
+  Rig rig;
+  for (const char* v : {"\"yes\"", "1", "null", "[]"}) {
+    const Reply a = cfg_put(rig, "net", std::string("{\"public_state\":") + v + "}");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(400, a.status, v);
+    EQ_STR("public_state", a.field());
+  }
+  TEST_ASSERT_FALSE(rig.settings.net().public_state);
+  TEST_ASSERT_EQUAL_UINT(0, rig.changes.count(ConfigGroup::Net));
 }
 
 void test_outdoor_and_time_zone_errors_name_the_field() {
@@ -518,6 +564,8 @@ void run_config_tests() {
   RUN_TEST(test_env_outdoor_fields_round_trip);
   RUN_TEST(test_the_longest_url_and_topic_fit_the_request);
   RUN_TEST(test_net_time_zone_round_trip);
+  RUN_TEST(test_public_state_switches_anonymous_reads_of_the_state);
+  RUN_TEST(test_public_state_must_be_a_boolean);
   RUN_TEST(test_outdoor_and_time_zone_errors_name_the_field);
   RUN_TEST(test_validation_errors_carry_code_and_field);
   RUN_TEST(test_one_bad_field_rejects_the_whole_patch);

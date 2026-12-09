@@ -1,6 +1,6 @@
 {
   "_meta": {"name": "English", "dir": "ltr"},
-  "_limits": {"env.tip.outdoor": 84},
+  "_limits": {"env.tip.outdoor": 84, "env.gate.no_source": 100, "env.gate.no_value": 100, "env.gate.warm": 100, "env.gate.summer": 100, "env.gate.no_clock": 100, "set.net.public_state_note": 140},
 
   "app.title": "HVAC",
   "app.noscript": "JavaScript is required",
@@ -97,6 +97,11 @@
   "env.tip.humidify": "Air too dry",
   "env.tip.hold": "Delay before on and off",
   "env.tip.outdoor": "Humidity ventilates only if outdoor air is drier; else winter months",
+  "env.gate.no_source": "Humidity not used: set an outdoor source or winter months",
+  "env.gate.no_value": "Humidity not used: no fresh outdoor value",
+  "env.gate.warm": "Humidity not used: outdoor temperature is above the room's dew point",
+  "env.gate.summer": "Humidity not used: outside the winter months",
+  "env.gate.no_clock": "Humidity not used: clock not set",
 
   "iaq.0": "Good",
   "iaq.1": "Average",
@@ -113,6 +118,8 @@
   "set.net.ntp": "Time server",
   "set.net.tz": "Time zone",
   "set.net.dst": "Daylight saving",
+  "set.net.public_state": "State without login",
+  "set.net.public_state_note": "Anyone on the network can read the state without logging in. Changing anything still needs a login.",
   "set.mqtt.host": "Host",
   "set.mqtt.port": "Port",
   "set.mqtt.user": "User",
@@ -135,6 +142,7 @@
   "set.env.vent_iaq_off": "Air quality off",
   "set.env.vent_rh_on": "Humidity on (%)",
   "set.env.vent_rh_off": "Humidity off (%)",
+  "set.env.out_now": "Last value",
   "set.env.out_src": "Outdoor source",
   "set.env.out_topic": "MQTT topic",
   "set.env.out_url": "URL",

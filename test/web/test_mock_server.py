@@ -743,6 +743,91 @@ class OutdoorConfig(Base):
         self.assertIn("outdoor", c.call("GET", "/api/state")[1]["env"])
 
 
+class PublicState(Base):
+    """rest-api.md: net.public_state lets anyone on the station side GET /api/state."""
+    STA = {"X-Mock-Iface": "sta"}
+    AP = {"X-Mock-Iface": "ap"}
+
+    def put(self, c, body):
+        return c.call("PUT", "/api/config/net", body)
+
+    def anon(self, c, path="/api/state", method="GET", **hdr):
+        return c.call(method, path, None if method == "GET" else {}, headers=dict(H, **hdr), auth=False)
+
+    def test_off_by_default_and_visible_in_the_net_config(self):
+        c, _ = self.authed()
+        self.assertIs(c.call("GET", "/api/config/net")[1]["public_state"], False)
+        self.assertEqual(self.anon(c)[:2], (401, {"error": "auth"}))
+
+    def test_on_gives_the_same_state_without_a_session(self):
+        c, _ = self.authed()
+        s, js, _, _ = self.put(c, {"public_state": True})
+        self.assertEqual((s, js["public_state"]), (200, True))
+        s, open_js, _, _ = self.anon(c)
+        self.assertEqual(s, 200)
+        owner = c.call("GET", "/api/state")[1]
+        self.assertEqual(sorted(open_js), sorted(owner))
+        self.assertEqual(open_js["env"]["ventilate"], owner["env"]["ventilate"])
+
+    def test_only_the_station_side_and_only_reads_open(self):
+        c, _ = self.authed()
+        self.put(c, {"public_state": True})
+        self.assertEqual(self.anon(c, **self.STA)[0], 200)
+        self.assertEqual(self.anon(c, **self.AP)[0], 401)
+        for m, p in [("GET", "/api/events"), ("GET", "/api/config/net"), ("GET", "/api/config/env"),
+                     ("GET", "/api/log"), ("POST", "/api/hvac"), ("PUT", "/api/config/net"),
+                     ("POST", "/api/reboot"), ("POST", "/api/ota")]:
+            with self.subTest(m=m, p=p):
+                self.assertEqual(self.anon(c, p, m)[:2], (401, {"error": "auth"}))
+
+    def test_switching_off_closes_at_once(self):
+        c, _ = self.authed()
+        self.put(c, {"public_state": True})
+        self.assertEqual(self.anon(c)[0], 200)
+        self.put(c, {"public_state": False})
+        self.assertEqual(self.anon(c)[0], 401)
+
+    def test_it_must_be_a_boolean(self):
+        c, dev = self.authed()
+        for v in ["yes", 1, None, []]:
+            with self.subTest(v=v):
+                s, js, _, _ = self.put(c, {"public_state": v})
+                self.assertEqual((s, js["error"], js["field"]), (400, "invalid", "public_state"))
+        self.assertIs(dev.cfg["net"]["public_state"], False)
+
+
+class HumidityGate(Base):
+    def env(self, c):
+        return c.call("GET", "/api/state")[1]["env"]
+
+    def put(self, c, group, body):
+        return c.call("PUT", f"/api/config/{group}", body)
+
+    def test_nothing_configured_says_so(self):
+        c, _ = self.authed()
+        self.assertEqual(self.env(c)["vent_rh"], "no_source")
+
+    def test_an_outdoor_source_opens_or_closes_the_gate_by_the_dew_point(self):
+        c, _ = self.authed()
+        self.assertEqual(self.put(c, "env", {"out_src": "mqtt", "out_topic": "x/y"})[0], 200)
+        env = self.env(c)
+        self.assertEqual(env["vent_rh"], "active" if env["outdoor"] < env["dew_point"] else "warm")
+
+    def test_the_season_opens_the_gate_only_in_the_winter_months(self):
+        c, _ = self.authed()
+        month = time.gmtime().tm_mon
+        other = month % 12 + 1
+        self.assertEqual(self.put(c, "env", {"season_on": True, "winter_from": month, "winter_to": month})[0], 200)
+        self.assertEqual(self.env(c)["vent_rh"], "active")
+        self.assertEqual(self.put(c, "env", {"winter_from": other, "winter_to": other})[0], 200)
+        self.assertEqual(self.env(c)["vent_rh"], "summer")
+
+    def test_no_sensor_no_gate(self):
+        c, _ = self.authed()
+        self.assertEqual(c.call("POST", "/mock/set", {"env_present": False}, auth=False)[0], 200)
+        self.assertNotIn("vent_rh", self.env(c))
+
+
 class DemandFlags(Base):
     def env(self, c):
         return c.call("GET", "/api/state")[1]["env"]

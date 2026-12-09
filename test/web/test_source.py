@@ -1,4 +1,5 @@
 """Static checks on the SPA sources: security rules, string and icon use."""
+import json
 import re
 import unittest
 
@@ -255,6 +256,52 @@ class Strings(unittest.TestCase):
         css = (SRC / "app.css").read_text(encoding="utf-8")
         for sel in (".tabs {", ".tab {", ".tab[aria-selected=true]", ".tab[data-bad]", ".tab:focus-visible"):
             self.assertIn(sel, css)
+
+    def test_device_form_has_the_open_state_switch_and_its_warning(self):
+        block = re.search(r"^  device: \[(.*?)^  \],", APP, re.S | re.M).group(1)
+        self.assertIn("{ k: 'public_state', ty: 'bool', ic: 'lock', l: 'set.net.public_state' }", block)
+        self.assertIn("ty: 'note', ic: 'warning', text: 'set.net.public_state_note', show: (g) => g('public_state')", block)
+        self.assertGreater(block.index("public_state_note"), block.index("k: 'public_state'"))
+        en = json.loads((SRC.parent / "i18n/en.json").read_text(encoding="utf-8"))
+        self.assertIn("set.net.public_state", en)
+        self.assertIn("set.net.public_state_note", en)
+        self.assertGreaterEqual(en["_limits"]["set.net.public_state_note"], len(en["set.net.public_state_note"]))
+
+    def test_text_inputs_and_dropdowns_share_one_height(self):
+        css = (SRC / "app.css").read_text(encoding="utf-8")
+        rule = re.search(r"^((?:input\[type=\w+\], )+select) \{(.*?)\}", css, re.S | re.M)
+        self.assertIsNotNone(rule)
+        for kind in ("text", "password", "number"):
+            self.assertIn(f"input[type={kind}]", rule.group(1))
+        self.assertIn("block-size: var(--tap)", rule.group(2))
+        # Safari ignores the height of a native select
+        self.assertRegex(css, r"select \{\s*appearance: none;")
+
+    def test_ventilate_tab_explains_why_humidity_is_not_used(self):
+        block = re.search(r"^  env: \[(.*?)^  \],", APP, re.S | re.M).group(1)
+        self.assertIn("{ k: 'vent_rh_note', ty: 'note', ic: 'warning', of: rhNote }", block)
+        self.assertLess(block.index("vent_rh_note"), block.index("'vent_rh_on'"))
+        self.assertGreater(block.index("vent_rh_note"), block.index("'vent_iaq_off'"))
+        for k in ("vent_rh_on", "vent_rh_off"):
+            self.assertRegex(block, rf"numDef\('{k}', 'humidity', 'set\.env\.{k}', \d+, \d+, \{{ whole: true, dim: rhNote \}}")
+        for k in ("vent_iaq_on", "vent_iaq_off"):
+            self.assertNotIn("dim:", re.search(rf"numDef\('{k}'.*", block).group(0))
+        self.assertIn("v !== 'active'", APP)
+        # one text per reason the device can name besides "active"
+        en = json.loads((SRC.parent / "i18n/en.json").read_text(encoding="utf-8"))
+        reasons = {k.split(".")[-1] for k in en if k.startswith("env.gate.")}
+        self.assertEqual(reasons, {"no_source", "no_value", "warm", "summer", "no_clock"})
+        self.assertIn(".note {", (SRC / "app.css").read_text(encoding="utf-8"))
+        self.assertIn(".fld.dim {", (SRC / "app.css").read_text(encoding="utf-8"))
+
+    def test_outdoor_tab_shows_the_last_value_read_only(self):
+        block = re.search(r"^  env: \[(.*?)^  \],", APP, re.S | re.M).group(1)
+        head, rest = block.split("ty: 'head', ic: 'outdoor'")
+        self.assertIn("k: 'out_now', ty: 'live'", rest.split("k: 'out_src'")[0])
+        self.assertIn("of: (st) => st.env && st.env.outdoor", rest)
+        self.assertIn("fmt: degText", rest)
+        self.assertIn("return { upd: form.paint };", APP)
+        self.assertIn('"set.env.out_now": "Last value"', (SRC.parent / "i18n/en.json").read_text(encoding="utf-8"))
 
     def test_outdoor_and_time_zone_fields_match_the_contract(self):
         block = re.search(r"^  env: \[(.*?)^  \],", APP, re.S | re.M).group(1)

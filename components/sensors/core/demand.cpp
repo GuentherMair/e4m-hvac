@@ -40,20 +40,36 @@ float wall_rh_limit_pct(float t_in_c, float t_out_c, uint8_t wall_factor_pct) {
 
 std::optional<RhLimits> humidity_limits(const DemandThresholds& t,
                                         const DemandInputs& in,
-                                        uint64_t now_us, const EnvReading& r) {
+                                        uint64_t now_us, const EnvReading& r,
+                                        RhGate* why) {
+  RhGate sink;
+  RhGate& gate = why != nullptr ? *why : sink;
   if (t.out_src != OutdoorSource::None) {
+    gate = RhGate::NoValue;
     if (!fresh(in, now_us, t.out_max_age_s)) return std::nullopt;
     // Outdoor air holds less water than the room only below its dew point.
+    gate = RhGate::Unknown;
     const float dew = dew_point_c(r.t_c, r.rh_pct);
-    if (!std::isfinite(dew) || !(in.outdoor_c < dew)) return std::nullopt;
+    if (!std::isfinite(dew)) return std::nullopt;
+    gate = RhGate::Warm;
+    if (!(in.outdoor_c < dew)) return std::nullopt;
+    gate = RhGate::Unknown;
     const float wall = wall_rh_limit_pct(r.t_c, in.outdoor_c,
                                          t.wall_factor_pct);
     if (!std::isfinite(wall)) return std::nullopt;
+    gate = RhGate::Active;
     const float on = std::min(std::max(wall, kLimitFloorPct),
                               static_cast<float>(t.vent_rh_on));
     return RhLimits{on, on - static_cast<float>(t.vent_rh_on - t.vent_rh_off)};
   }
-  if (t.season_on && in_winter(in.month, t.winter_from, t.winter_to)) {
+  if (!t.season_on) {
+    gate = RhGate::NoSource;
+  } else if (in.month == 0) {
+    gate = RhGate::NoClock;
+  } else if (!in_winter(in.month, t.winter_from, t.winter_to)) {
+    gate = RhGate::Summer;
+  } else {
+    gate = RhGate::Active;
     return RhLimits{static_cast<float>(t.vent_rh_on),
                     static_cast<float>(t.vent_rh_off)};
   }
@@ -86,6 +102,7 @@ void DemandTracker::update(uint64_t now_us, EnvReading& r,
                            const DemandInputs& in) {
   const float rh = r.rh_pct;
   r.outdoor_c = kNaN;
+  r.rh_gate = RhGate::Unknown;
   if (!r.valid_climate || !std::isfinite(rh)) {
     reset();
     r.ventilate = -1;
@@ -99,7 +116,8 @@ void DemandTracker::update(uint64_t now_us, EnvReading& r,
       fresh(in, now_us, t.out_max_age_s)) {
     r.outdoor_c = in.outdoor_c;
   }
-  const std::optional<RhLimits> lim = humidity_limits(t, in, now_us, r);
+  const std::optional<RhLimits> lim =
+      humidity_limits(t, in, now_us, r, &r.rh_gate);
   const bool vent_wanted =
       (iaq_ok && iaq >= t.vent_iaq_on) || (lim && rh >= lim->on);
   const bool vent_done =

@@ -14,6 +14,14 @@ Decision authorize(const Request& r) {
     case AuthClass::Session:
       if (!r.session_valid) return deny(Verdict::Unauthorized);
       break;
+    case AuthClass::Read: {
+      const bool safe = r.method == Method::Get || r.method == Method::Head;
+      if (!r.session_valid &&
+          !(r.open_read && safe && r.iface == Interface::Sta)) {
+        return deny(Verdict::Unauthorized);
+      }
+      break;
+    }
     case AuthClass::Setup:
       if (!(r.setup_mode_active && r.iface == Interface::Ap)) {
         return deny(Verdict::Forbidden);

@@ -3,7 +3,7 @@
 namespace e4m::api {
 
 Api::Api(const ApiDeps& d)
-    : router_(d.clock, d.sessions, d.setup) {
+    : open_read_(d.settings), router_(d.clock, d.sessions, d.setup) {
   platform_.clock = &d.clock;
   platform_.sessions = &d.sessions;
   platform_.guard = &d.guard;
@@ -22,6 +22,7 @@ Api::Api(const ApiDeps& d)
   product_.settings = &d.settings;
   product_.state = &d.state;
   product_.commands = &d.commands;
+  router_.set_open_read(&open_read_);
   router_.add_group(platform_routes(platform_));
   router_.add_group(product_routes(product_));
 }

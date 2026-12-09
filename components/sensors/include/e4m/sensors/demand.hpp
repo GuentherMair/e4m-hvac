@@ -63,21 +63,22 @@ bool in_winter(int month, int from, int to);
 float wall_rh_limit_pct(float t_in_c, float t_out_c, uint8_t wall_factor_pct);
 
 // Humidity thresholds in force for `ventilate`; nullopt = humidity does not
-// switch the flag right now.
+// switch the flag right now. `why`, if given, gets the reason either way.
 struct RhLimits {
   float on;
   float off;
 };
 std::optional<RhLimits> humidity_limits(const DemandThresholds& t,
                                         const DemandInputs& in,
-                                        uint64_t now_us, const EnvReading& r);
+                                        uint64_t now_us, const EnvReading& r,
+                                        RhGate* why = nullptr);
 
 // Two hysteresis flags that flip once their condition held for dwell_s. The
 // way back is timed from the flip, so each state also lasts at least dwell_s.
 class DemandTracker {
  public:
   // Call once per finished reading (after fill_derived): sets r.ventilate,
-  // r.humidify and r.outdoor_c. Unusable climate data resets everything and
+  // r.humidify, r.outdoor_c and r.rh_gate. Unusable climate data resets everything and
   // yields -1.
   void update(uint64_t now_us, EnvReading& r, const DemandThresholds& t,
               const DemandInputs& in = {});

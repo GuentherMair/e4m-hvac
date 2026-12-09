@@ -142,6 +142,7 @@ bool Router::check_head(const Route& route, void* ctx, const Request& req,
   ar.session_valid = caller.session_valid;
   ar.setup_mode_active = caller.setup_active;
   ar.iface = req.iface;
+  ar.open_read = open_read_ != nullptr && open_read_->open_read();
   const auth::Decision decision = auth::authorize(ar);
   if (!decision.allowed()) {
     respond_error(resp, from_verdict(decision.verdict));

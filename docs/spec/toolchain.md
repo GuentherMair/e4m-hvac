@@ -24,7 +24,7 @@ Installing the pinned platform moved an older global `espressif32` to
 | `atoms3` (default) | `E4M_SENSOR_BME688`, `E4M_BSEC2` | bme68x, bsec2 | product, BME688 + IAQ |
 | `atoms3-nobsec` | `E4M_SENSOR_BME688` | bme68x | product, raw BME688 |
 | `atoms3-env4` | `E4M_SENSOR_ENV4` | - | product, SHT40 + BMP280 |
-| `atoms3-env4-marker` | `E4M_SENSOR_ENV4`, `E4M_VERSION_SUFFIX=-e2e` | - | OTA e2e only: same firmware, version `1.0.2-e2e`, tells the slots apart |
+| `atoms3-env4-marker` | `E4M_SENSOR_ENV4`, `E4M_VERSION_SUFFIX=-e2e` | - | OTA e2e only: same firmware, version `1.1.0-e2e`, tells the slots apart |
 | `atoms3-env4-crashtest` | `E4M_SENSOR_ENV4`, `E4M_VERSION_SUFFIX=-crash`, `E4M_TEST_CRASH_AFTER_BOOT_MS=20000` | - | OTA e2e only: `abort()` 20 s after boot while still pending verify, the bootloader must roll back |
 | `atoms3-env4-selftest` | `E4M_SENSOR_ENV4`, `E4M_SELFTEST` | - | bring-up only: `main/selftest.cpp` checks settings persistence, `esp_restart` and the factory reset over three boots, no network needed |
 | `native` | - | - | host unit tests (Unity) |

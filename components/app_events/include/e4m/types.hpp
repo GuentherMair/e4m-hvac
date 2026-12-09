@@ -72,6 +72,17 @@ enum class SensorKind : uint8_t { None, Bme688, Env4 };
 // Where the outdoor temperature for the ventilate flag comes from.
 enum class OutdoorSource : uint8_t { None, Mqtt, Rest };
 
+// Why humidity does or does not switch `ventilate` right now (sensors core).
+enum class RhGate : uint8_t {
+  Unknown,   // no usable climate data
+  Active,    // humidity switches the flag
+  NoSource,  // no outdoor source and no winter months set
+  NoValue,   // outdoor source set, but no fresh value
+  Warm,      // outdoor air is not below the room's dew point
+  Summer,    // winter months set, but we are not in them
+  NoClock    // winter months set, but the clock is not set
+};
+
 // Measured, BSEC2 and derived values. NaN / 0xFF = not available.
 struct EnvReading {
   float t_c = kNaN;
@@ -94,6 +105,7 @@ struct EnvReading {
   // -1 unknown (omit), 0 off, 1 on.
   int8_t ventilate = -1;
   int8_t humidify = -1;
+  RhGate rh_gate = RhGate::Unknown;
   uint64_t at_us = 0;
 };
 

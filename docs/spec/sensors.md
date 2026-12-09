@@ -18,6 +18,7 @@ struct EnvReading { float t_c, rh_pct, p_pa, gas_ohm, iaq, static_iaq,
                     abs_humidity_gm3; uint8_t iaq_accuracy;
                     bool valid_climate, valid_iaq;
                     int8_t ventilate, humidify; float outdoor_c;
+                    RhGate rh_gate;
                     uint64_t at_us; }
 // NaN / 0xFF / -1 = not available for this sensor or not yet valid
 struct IEnvSensor { kind(); begin(); optional<EnvReading> poll(now_us);
@@ -127,6 +128,20 @@ switch the flag" (it never falls back to the season). A running `ventilate`
 then ends on IAQ alone. A reply that cannot be used (error, bad JSON, wrong
 path, out of range) is dropped and the previous value ages normally. `EnvReading.outdoor_c` carries the fresh
 value (NaN otherwise) to the API and the web UI.
+
+`EnvReading.rh_gate` (`RhGate`) says which row of the table applies right now,
+so the web UI can show why humidity is not counted. It is evaluated on every
+reading and does not depend on IAQ or on the flag's state:
+
+| `rh_gate` | Token | Meaning |
+|---|---|---|
+| `Active` | `active` | humidity switches `ventilate` with the limits above |
+| `NoSource` | `no_source` | no outdoor source and `season_on` off |
+| `NoValue` | `no_value` | outdoor source set, value missing or stale |
+| `Warm` | `warm` | fresh outdoor value, but not below the room's dew point |
+| `Summer` | `summer` | `season_on`, but the local month is outside the winter months |
+| `NoClock` | `no_clock` | `season_on`, but the clock is not set |
+| `Unknown` | (omitted) | no usable climate data |
 
 Mould model: the coldest wall is assumed at `T_wall = T_out + f (T_in - T_out)`
 with `f = wall_factor_pct / 100` (default 0.70; a higher value means better

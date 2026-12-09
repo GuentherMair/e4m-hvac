@@ -15,6 +15,7 @@ std::string_view to_token(Fan v);
 std::string_view to_token(Vane v);
 std::string_view to_token(WideVane v);
 std::string_view to_token(OutdoorSource v);
+std::string_view to_token(RhGate v);
 
 std::optional<Power> parse_power(std::string_view s);
 std::optional<Mode> parse_mode(std::string_view s);

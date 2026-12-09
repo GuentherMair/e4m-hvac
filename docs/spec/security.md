@@ -44,7 +44,10 @@ full authority), compromised MQTT broker.
   the password: at most one plain and one lock line per 5 s.
 - **Every route except the allow-list requires a valid session.**
   Allow-list: static assets, `GET /api/hello`, `POST /api/login`, and the
-  setup routes while `setup_mode` is active (below).
+  setup routes while `setup_mode` is active (below). One more, only while the
+  owner switches `net.public_state` on: `GET`/`HEAD /api/state` from the
+  station side (class `Read` in `auth::authorize`; default off; never the
+  setup access point; the switch is read on every request).
 - Implement authorization as ONE decision function (`auth::authorize(request
   descriptor) -> allow | deny(401/403)`) used by the router; handlers never
   check auth themselves. Test it table-driven for every route and method.
@@ -143,6 +146,12 @@ httpd task: see `rest-api.md` "Time limits".
 ## Accepted residual risks
 - **No TLS** for HTTP or MQTT: passwords, session cookie and setup form travel
   in clear text.
+- **Open state read** (`net.public_state`, off by default): while on, anyone
+  who can reach the unit on the LAN reads the whole `/api/state` document:
+  heat pump state and setpoint, sensor values, IP address, signal strength,
+  firmware version, uptime and free memory. Secrets are never in it. It cannot
+  change anything. Browsers on other sites cannot read it (no CORS headers),
+  but a script on the LAN can.
 - **No signed images**: whoever holds an admin session (or the hardware) can
   flash anything.
 - **Setup AP key derivable from beacons**: the key is the station MAC, the AP's

@@ -133,6 +133,14 @@ const upd = () => {
 const hv = () => (S.st && S.st.hvac) || {};
 const disF = () => !!(S.st && S.st.limits && S.st.limits.display_f);
 const view = (f) => (S.pend[f] ? S.pend[f].v : hv()[f]);
+const degText = (v) => num(T.readingShown(v, disF()), 1) + unitSym(disF());
+
+// Text key for why the device does not count humidity for `ventilate` now;
+// null while it does, or when the device does not say.
+const rhNote = (st) => {
+  const v = st.env && st.env.vent_rh;
+  return v && v !== 'active' && TBL['env.gate.' + v] !== undefined ? 'env.gate.' + v : null;
+};
 
 // ---- Commands -----------------------------------------------------------
 
@@ -645,6 +653,8 @@ const DEFS = {
       k: 'tz_dst', ty: 'select', ic: 'clock', l: 'set.net.dst',
       opts: () => [['none', t('c.none')], ['eu', 'EU'], ['us', 'US'], ['au', 'AU'], ['nz', 'NZ']],
     },
+    { k: 'public_state', ty: 'bool', ic: 'lock', l: 'set.net.public_state' },
+    { k: 'public_state_note', ty: 'note', ic: 'warning', text: 'set.net.public_state_note', show: (g) => g('public_state') },
   ],
   mqtt: [
     { k: 'host', ty: 'text', ic: 'mqtt', l: 'set.mqtt.host', max: 64, chk: lenCheck(64) },
@@ -672,12 +682,17 @@ const DEFS = {
     { ty: 'head', ic: 'ventilate', l: 'env.ventilate', tip: 'env.tip.ventilate' },
     numDef('vent_iaq_on', 'air', 'set.env.vent_iaq_on', 50, 400, { whole: true }),
     numDef('vent_iaq_off', 'air', 'set.env.vent_iaq_off', 25, 350, { whole: true }),
-    numDef('vent_rh_on', 'humidity', 'set.env.vent_rh_on', 50, 90, { whole: true }),
-    numDef('vent_rh_off', 'humidity', 'set.env.vent_rh_off', 40, 85, { whole: true }),
+    { k: 'vent_rh_note', ty: 'note', ic: 'warning', of: rhNote },
+    numDef('vent_rh_on', 'humidity', 'set.env.vent_rh_on', 50, 90, { whole: true, dim: rhNote }),
+    numDef('vent_rh_off', 'humidity', 'set.env.vent_rh_off', 40, 85, { whole: true, dim: rhNote }),
     { ty: 'head', ic: 'humidify', l: 'env.humidify', tip: 'env.tip.humidify' },
     numDef('humid_rh_on', 'humidity', 'set.env.humid_rh_on', 15, 50, { whole: true }),
     numDef('humid_rh_off', 'humidity', 'set.env.humid_rh_off', 20, 60, { whole: true }),
     { ty: 'head', ic: 'outdoor', l: 'env.outdoor', tip: 'env.tip.outdoor' },
+    {
+      k: 'out_now', ty: 'live', ic: 'outdoor', l: 'set.env.out_now', of: (st) => st.env && st.env.outdoor,
+      fmt: degText, show: (g) => g('out_src') !== 'none',
+    },
     {
       k: 'out_src', ty: 'seg', ic: 'outdoor', l: 'set.env.out_src',
       opts: () => [['none', t('c.none')], ['mqtt', 'MQTT'], ['rest', 'REST']],
@@ -799,6 +814,40 @@ const mkField = (d) => {
   return f;
 };
 
+// Rows that show state and are not settings: no value, no patch, no error.
+const inert = () => ({ set: () => {}, val: () => undefined, patch: () => undefined, err: () => {} });
+
+// Read-only row: `of` takes the value from the state, `fmt` shows it. Only a
+// fresh value arrives: the device omits a missing or stale one.
+const mkLive = (d) => {
+  const out = h('span', { class: 'live' });
+  return Object.assign(inert(), {
+    d,
+    row: h('div', { class: 'fld' }, h('span', { class: 'ft' }, ic(d.ic), h('span', { text: t(d.l) })), out),
+    paint: () => {
+      const v = S.st && d.of(S.st);
+      const s = typeof v === 'number' ? d.fmt(v) : '—';
+      if (out.textContent !== s) out.textContent = s;
+    },
+  });
+};
+
+// A line of explanation. `of` takes the text key from the state and shows it
+// while there is one; `text` is a fixed key, shown by the def's `show`.
+const mkNote = (d) => {
+  const txt = h('span', { text: d.text ? t(d.text) : '' });
+  const row = h('p', { class: 'note', hidden: true }, ic(d.ic), txt);
+  return Object.assign(inert(), {
+    d,
+    row,
+    paint: d.of && (() => {
+      const k = S.st ? d.of(S.st) : null;
+      row.hidden = !k;
+      if (k && txt.textContent !== t(k)) txt.textContent = t(k);
+    }),
+  });
+};
+
 const mkTab = (d, i) => {
   const id = 'tab-' + d.ic;
   const button = h('button', {
@@ -843,7 +892,9 @@ const cfgForm = (group, defs, cross) => {
       tabs.push(mkTab(d, tabs.length));
       continue;
     }
-    const f = mkField(d);
+    const f = d.ty === 'live' ? mkLive(d) : d.ty === 'note' ? mkNote(d) : mkField(d);
+    // `dim` greys a field out while it does not apply; it stays editable.
+    if (d.dim) f.paint = () => f.row.classList.toggle('dim', !!(S.st && d.dim(S.st)));
     fields.push(f);
     f.tab = tabs[tabs.length - 1];
     if (f.tab) f.tab.panel.append(f.row); else loose.push(f.row);
@@ -872,6 +923,8 @@ const cfgForm = (group, defs, cross) => {
   };
   fields.forEach((x) => { x.on = sync; });
   const fill = (v) => { vals = v; fields.forEach((x) => x.set(v)); sync(); };
+  // Called on every state update; only rows that follow the state have anything to do.
+  form.paint = () => fields.forEach((x) => { if (x.paint) x.paint(); });
   const reload = async () => {
     try { fill(await api('GET', '/api/config/' + group)); } catch (e) { toast(errText(e), true); }
   };
@@ -911,8 +964,9 @@ const cfgForm = (group, defs, cross) => {
 
 const simple = (group, key, defs, cross) => (main) => {
   setBar(key, 'set');
-  main.append(cfgForm(group, defs, cross));
-  return {};
+  const form = cfgForm(group, defs, cross);
+  main.append(form);
+  return { upd: form.paint };
 };
 
 VIEWS.mqtt = simple('mqtt', 'nav.mqtt', DEFS.mqtt);

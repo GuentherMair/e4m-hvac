@@ -237,7 +237,7 @@ void remote_temp_post(const HandlerArgs& a, Response& r) {
 }
 
 constexpr Route kRoutes[] = {
-    {Method::Get, "/api/state", AuthClass::Session, RouteKind::Handler,
+    {Method::Get, "/api/state", AuthClass::Read, RouteKind::Handler,
      BodyMode::None, &state_get},
     {Method::Post, "/api/hvac", AuthClass::Session, RouteKind::Handler,
      BodyMode::Json, &hvac_post},
