@@ -21,6 +21,7 @@
   "login.fix": "버튼 3초 길게 누름",
 
   "nav.set": "설정",
+  "nav.home": "홈",
   "nav.logout": "로그아웃",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "시간 서버",
   "set.net.tz": "시간대",
   "set.net.dst": "일광 절약 시간",
+  "set.net.clock_12h": "시간 형식",
   "set.net.public_state": "로그인 없이 상태 읽기",
   "set.net.public_state_note": "네트워크의 누구나 로그인 없이 상태를 읽을 수 있습니다. 설정 변경에는 여전히 로그인이 필요합니다.",
   "set.mqtt.host": "호스트",

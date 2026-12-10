@@ -527,6 +527,20 @@ test('clock text is the local time of the device, not of the browser', () => {
   assert.match(U.clockText(midnight, 840, 'en-GB'), /14:00/);
 });
 
+test('clock text follows the 12 or 24 hour choice, not the language', () => {
+  const afternoon = 1768482000; // 2026-01-15 13:00:00 UTC
+  for (const lang of ['en-US', 'de']) {
+    assert.match(U.clockText(afternoon, 0, lang, false), /13:00/, lang);
+    assert.match(U.clockText(afternoon, 0, lang, true), /01:00/, lang);
+  }
+  assert.match(U.clockText(afternoon, 0, 'en-US', true), /PM/);
+  assert.doesNotMatch(U.clockText(afternoon, 0, 'en-US', false), /PM/);
+  // Midnight is 00:00 or 12:00, never 24:00.
+  const midnight = 1768521600;
+  assert.match(U.clockText(midnight, 0, 'en-US', false), /00:00/);
+  assert.match(U.clockText(midnight, 0, 'en-US', true), /12:00/);
+});
+
 test('clock text survives an unknown language', () => {
   assert.match(U.clockText(1768478400, 60, 'xx-invalid-tag-!'), /13:00/);
   assert.equal(typeof U.clockText(0, 0, ''), 'string');

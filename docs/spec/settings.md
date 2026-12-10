@@ -16,6 +16,7 @@ validation and (de)serialisation; the NVS glue only implements `IStore`
 | `tz_offset_min` | i16 | -720..840, multiple of 15 (else `format`) | 0 (UTC) |
 | `tz_dst` | enum | `none`, `eu`, `us`, `au`, `nz` (case-insensitive) | `none` |
 | `public_state` | bool | `GET /api/state` needs no login on the station side (`rest-api.md`) | `false` |
+| `clock_12h` | bool | the web UI shows the time with AM/PM instead of 24-hour | `false` |
 
 Time zone: a standard UTC offset plus a daylight-saving rule, no zone names.
 The rules (`units/local_time.hpp`) add 60 min in summer: `eu` last Sunday of
@@ -24,8 +25,8 @@ first Sunday of November (02:00 local); `au` first Sunday of October to first
 Sunday of April (02:00 / 03:00 local); `nz` last Sunday of September to first
 Sunday of April (02:00 / 03:00 local). The clock counts as set from
 2024-01-01; before that (no SNTP yet) the device shows no date or time.
-Blob version 3; a version 1 blob loads with UTC and no rule, a version 2 blob
-with `public_state` off.
+Blob version 4; a version 1 blob loads with UTC and no rule, a version 2 blob
+with `public_state` off, a version 3 blob with a 24-hour clock.
 
 ### `mqtt`
 | Key | Type | Rule | Default |

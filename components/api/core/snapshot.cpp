@@ -50,6 +50,11 @@ void Snapshot::set_tz(const units::TzRule& tz) {
   s_.tz = tz;
 }
 
+void Snapshot::set_clock_12h(bool clock_12h) {
+  std::lock_guard<std::mutex> g(mu_);
+  s_.sys.clock_12h = clock_12h;
+}
+
 void Snapshot::set_hvac_link(bool connected) {
   std::lock_guard<std::mutex> g(mu_);
   s_.hvac.link = connected;

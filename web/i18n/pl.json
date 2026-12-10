@@ -21,6 +21,7 @@
   "login.fix": "Przytrzymaj przycisk 3 s",
 
   "nav.set": "Ustawienia",
+  "nav.home": "Strona główna",
   "nav.logout": "Wyloguj",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "Serwer czasu",
   "set.net.tz": "Strefa czasowa",
   "set.net.dst": "Czas letni",
+  "set.net.clock_12h": "Format czasu",
   "set.net.public_state": "Stan bez logowania",
   "set.net.public_state_note": "Każdy w sieci może odczytać stan bez logowania. Zmiany nadal wymagają logowania.",
   "set.mqtt.host": "Host",

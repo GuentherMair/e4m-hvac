@@ -21,6 +21,7 @@
   "login.fix": "Giữ nút 3 s",
 
   "nav.set": "Cài đặt",
+  "nav.home": "Trang chủ",
   "nav.logout": "Đăng xuất",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "Máy chủ giờ",
   "set.net.tz": "Múi giờ",
   "set.net.dst": "Giờ mùa hè",
+  "set.net.clock_12h": "Định dạng giờ",
   "set.net.public_state": "Trạng thái công khai",
   "set.net.public_state_note": "Bất kỳ ai trong mạng đều đọc được trạng thái mà không cần đăng nhập. Thay đổi vẫn cần đăng nhập.",
   "set.mqtt.host": "Máy chủ",

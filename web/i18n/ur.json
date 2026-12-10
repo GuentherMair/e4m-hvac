@@ -21,6 +21,7 @@
   "login.fix": "بٹن 3 سیکنڈ دبائیں",
 
   "nav.set": "سیٹ اپ",
+  "nav.home": "ہوم",
   "nav.logout": "لاگ آؤٹ",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "ٹائم سرور",
   "set.net.tz": "ٹائم زون",
   "set.net.dst": "ڈے لائٹ سیونگ",
+  "set.net.clock_12h": "وقت کی شکل",
   "set.net.public_state": "لاگ ان کے بغیر حالت",
   "set.net.public_state_note": "نیٹ ورک پر موجود ہر شخص لاگ ان کے بغیر حالت پڑھ سکتا ہے۔ کچھ بھی تبدیل کرنے کے لیے اب بھی لاگ ان درکار ہے۔",
   "set.mqtt.host": "ہوسٹ",

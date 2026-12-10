@@ -1,8 +1,20 @@
 # Changelog
 
 Notable changes to the e4m-hvac firmware (called esp4mitsubishi up to 1.0.1),
-newest first. Each version matches its git tag (`v1.1.0`) and `PROJECT_VER` in
+newest first. Each version matches its git tag (`v1.1.1`) and `PROJECT_VER` in
 `CMakeLists.txt`.
+
+## 1.1.1 – 2026-12-10
+
+**Behaviour change:** the clock is now 24-hour in every language. Before, it
+followed the UI language (AM/PM in English). Setup → Device → Time format
+switches it.
+
+- 12h/24h time format setting; the `net` settings move to version 4.
+- Date and time under every page, not only on the control page, with the
+  firmware version at the end of the same line.
+- A home button at the top right of every setup page.
+- Sign out moved from the setup menu to the home screen.
 
 ## 1.1.0 – 2026-12-09
 

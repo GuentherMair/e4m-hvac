@@ -25,7 +25,7 @@ void test_get_defaults_golden() {
   Rig rig;
   EQ_STR("{\"hostname\":\"hvac-000000\",\"ssid\":\"\",\"psk_set\":false,"
          "\"ntp_server\":\"pool.ntp.org\",\"tz_offset_min\":0,"
-         "\"tz_dst\":\"none\",\"public_state\":false}",
+         "\"tz_dst\":\"none\",\"public_state\":false,\"clock_12h\":false}",
          cfg_get(rig, "net").body);
   EQ_STR("{\"host\":\"\",\"port\":1883,\"user\":\"\",\"password_set\":false,"
          "\"base_topic\":\"e4m/{host}\",\"discovery\":true,"
@@ -71,7 +71,7 @@ void test_net_put_sets_values_and_hides_the_psk() {
   TEST_ASSERT_EQUAL_UINT16(200, a.status);
   EQ_STR("{\"hostname\":\"unit-1\",\"ssid\":\"Home Net\",\"psk_set\":true,"
          "\"ntp_server\":\"time.example.org\",\"tz_offset_min\":0,"
-         "\"tz_dst\":\"none\",\"public_state\":false}",
+         "\"tz_dst\":\"none\",\"public_state\":false,\"clock_12h\":false}",
          a.body);
   EQ_STR("wifi-secret-123", rig.settings.net().psk.view());
   TEST_ASSERT_EQUAL_UINT(1, rig.changes.count(ConfigGroup::Net));
@@ -395,7 +395,7 @@ void test_net_time_zone_round_trip() {
   TEST_ASSERT_EQUAL_UINT16(200, a.status);
   EQ_STR("{\"hostname\":\"hvac-000000\",\"ssid\":\"\",\"psk_set\":false,"
          "\"ntp_server\":\"pool.ntp.org\",\"tz_offset_min\":-345,"
-         "\"tz_dst\":\"us\",\"public_state\":false}",
+         "\"tz_dst\":\"us\",\"public_state\":false,\"clock_12h\":false}",
          a.body);
   TEST_ASSERT_EQUAL_INT16(-345, rig.settings.net().tz_offset_min);
   TEST_ASSERT_EQUAL_UINT8(2, rig.settings.net().tz_dst);
@@ -452,6 +452,20 @@ void test_public_state_must_be_a_boolean() {
   }
   TEST_ASSERT_FALSE(rig.settings.net().public_state);
   TEST_ASSERT_EQUAL_UINT(0, rig.changes.count(ConfigGroup::Net));
+}
+
+void test_clock_format_is_a_boolean_of_the_net_group() {
+  Rig rig;
+  for (const char* v : {"\"12\"", "1", "null"}) {
+    const Reply a = cfg_put(rig, "net", std::string("{\"clock_12h\":") + v + "}");
+    TEST_ASSERT_EQUAL_UINT16_MESSAGE(400, a.status, v);
+    EQ_STR("clock_12h", a.field());
+  }
+  TEST_ASSERT_FALSE(rig.settings.net().clock_12h);
+  const Reply on = cfg_put(rig, "net", "{\"clock_12h\":true}");
+  TEST_ASSERT_EQUAL_UINT16(200, on.status);
+  TEST_ASSERT_NOT_NULL(strstr(on.body.c_str(), "\"clock_12h\":true"));
+  TEST_ASSERT_TRUE(rig.settings.net().clock_12h);
 }
 
 void test_outdoor_and_time_zone_errors_name_the_field() {
@@ -566,6 +580,7 @@ void run_config_tests() {
   RUN_TEST(test_net_time_zone_round_trip);
   RUN_TEST(test_public_state_switches_anonymous_reads_of_the_state);
   RUN_TEST(test_public_state_must_be_a_boolean);
+  RUN_TEST(test_clock_format_is_a_boolean_of_the_net_group);
   RUN_TEST(test_outdoor_and_time_zone_errors_name_the_field);
   RUN_TEST(test_validation_errors_carry_code_and_field);
   RUN_TEST(test_one_bad_field_rejects_the_whole_patch);

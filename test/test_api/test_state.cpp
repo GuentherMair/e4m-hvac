@@ -250,13 +250,16 @@ void test_the_clock_is_reported_only_when_it_is_valid() {
   const std::string j = render(s);
   TEST_ASSERT_NOT_NULL(strstr(
       j.c_str(),
-      "\"ota\":\"idle\",\"time\":{\"epoch\":1768478400,\"offset_min\":60}}}"));
+      "\"ota\":\"idle\",\"time\":{\"epoch\":1768478400,\"offset_min\":60,"
+      "\"clock_12h\":false}}}"));
   BigDoc d;
   TEST_ASSERT_TRUE(d.parse(j, kBig).ok());
   TEST_ASSERT_EQUAL_INT64(
       1768478400, d.root().get("sys").get("time").get("epoch").as_int64().value());
   s.sys.utc_offset_min = -345;
-  TEST_ASSERT_NOT_NULL(strstr(render(s).c_str(), "\"offset_min\":-345}"));
+  s.sys.clock_12h = true;
+  TEST_ASSERT_NOT_NULL(strstr(render(s).c_str(),
+                              "\"offset_min\":-345,\"clock_12h\":true}"));
   s.sys.epoch_s = 0;
   TEST_ASSERT_NULL(strstr(render(s).c_str(), "\"time\""));
   TEST_ASSERT_EQUAL_STRING(kGolden, render(example()).c_str());

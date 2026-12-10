@@ -21,6 +21,7 @@
   "login.fix": "Houd knop 3 s ingedrukt",
 
   "nav.set": "Instellingen",
+  "nav.home": "Start",
   "nav.logout": "Uitloggen",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "Tijdserver",
   "set.net.tz": "Tijdzone",
   "set.net.dst": "Zomertijd",
+  "set.net.clock_12h": "Tijdnotatie",
   "set.net.public_state": "Status zonder login",
   "set.net.public_state_note": "Iedereen op het netwerk kan de status lezen zonder in te loggen. Wijzigen vereist nog steeds inloggen.",
   "set.mqtt.host": "Host",

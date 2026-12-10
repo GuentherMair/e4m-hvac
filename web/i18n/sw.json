@@ -21,6 +21,7 @@
   "login.fix": "Shikilia kitufe 3 s",
 
   "nav.set": "Mipangilio",
+  "nav.home": "Mwanzo",
   "nav.logout": "Toka",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "Seva ya saa",
   "set.net.tz": "Saa za eneo",
   "set.net.dst": "Saa za kiangazi",
+  "set.net.clock_12h": "Muundo wa saa",
   "set.net.public_state": "Hali bila kuingia",
   "set.net.public_state_note": "Yeyote kwenye mtandao anaweza kusoma hali bila kuingia. Kubadilisha chochote bado kunahitaji kuingia.",
   "set.mqtt.host": "Seva",

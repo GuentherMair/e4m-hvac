@@ -21,6 +21,7 @@
   "login.fix": "Tieni premuto 3 s",
 
   "nav.set": "Impostazioni",
+  "nav.home": "Pagina iniziale",
   "nav.logout": "Esci",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "Server orario",
   "set.net.tz": "Fuso orario",
   "set.net.dst": "Ora legale",
+  "set.net.clock_12h": "Formato ora",
   "set.net.public_state": "Stato senza accesso",
   "set.net.public_state_note": "Chiunque nella rete può leggere lo stato senza accedere. Per modificare qualcosa serve ancora l'accesso.",
   "set.mqtt.host": "Host",

@@ -31,6 +31,7 @@ struct SysSnapshot {
   // saving, so epoch + offset is the local time.
   int64_t epoch_s = 0;
   int16_t utc_offset_min = 0;
+  bool clock_12h = false;  // net.clock_12h: how the web UI shows the time
 };
 
 std::string_view ota_token(OtaState s);

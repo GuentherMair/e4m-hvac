@@ -26,12 +26,14 @@ struct NetSettings {
   uint8_t tz_dst = 0;
   // Anyone on the station side may read GET /api/state without a login.
   bool public_state = false;
+  // The web UI shows the time with AM/PM instead of 0..23.
+  bool clock_12h = false;
 
   friend bool operator==(const NetSettings& a, const NetSettings& b) {
     return a.hostname == b.hostname && a.ssid == b.ssid && a.psk == b.psk &&
            a.ntp_server == b.ntp_server &&
            a.tz_offset_min == b.tz_offset_min && a.tz_dst == b.tz_dst &&
-           a.public_state == b.public_state;
+           a.public_state == b.public_state && a.clock_12h == b.clock_12h;
   }
 };
 
@@ -46,6 +48,7 @@ struct NetPatch {
   std::optional<int32_t> tz_offset_min;
   std::optional<int32_t> tz_dst;
   std::optional<bool> public_state;
+  std::optional<bool> clock_12h;
 };
 
 // What may leave the device (REST, logs): secrets only as booleans.
@@ -57,6 +60,7 @@ struct NetPublic {
   int16_t tz_offset_min = 0;
   uint8_t tz_dst = 0;
   bool public_state = false;
+  bool clock_12h = false;
 };
 
 NetPublic public_view(const NetSettings& v);
@@ -67,7 +71,8 @@ struct NetCodec {
   using Public = NetPublic;
   static constexpr ConfigGroup kGroup = ConfigGroup::Net;
   static constexpr const char* kKey = "net";
-  static constexpr uint8_t kVersion = 3;  // 1: no time zone, 2: no public_state
+  // 1: no time zone, 2: no public_state, 3: no clock_12h
+  static constexpr uint8_t kVersion = 4;
   static constexpr size_t kMaxPayload = 200;
 
   static Value defaults(const DeviceContext& ctx);

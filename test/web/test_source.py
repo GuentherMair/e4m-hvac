@@ -267,6 +267,30 @@ class Strings(unittest.TestCase):
         self.assertIn("set.net.public_state_note", en)
         self.assertGreaterEqual(en["_limits"]["set.net.public_state_note"], len(en["set.net.public_state_note"]))
 
+    def test_device_form_offers_12_and_24_hour_time(self):
+        block = re.search(r"^  device: \[(.*?)^  \],", APP, re.S | re.M).group(1)
+        self.assertIn("{ k: 'clock_12h', ty: 'seg', ic: 'clock', l: 'set.net.clock_12h', "
+                      "opts: [[true, '12h'], [false, '24h']] }", block)
+        self.assertIn("set.net.clock_12h", EN)
+
+    def test_every_page_below_home_has_a_home_button_in_the_corner(self):
+        bar = re.search(r"^const setBar = .*?^};", APP, re.S | re.M).group(0)
+        self.assertIn("const below = back !== null;", bar)
+        last = re.findall(r"^  (.*bar\.append\(.*)$", bar, re.M)[-1]
+        self.assertTrue(last.startswith("if (below) bar.append(btn('home', t('nav.home'), () => go('')"), last)
+        # setup and its pages pass a way back; only the pages before login pass null
+        calls = re.findall(r"^\s*setBar\(([^,]+), ([^)]+)\);", APP, re.M)
+        self.assertEqual({k for k, back in calls if back == "null"}, {"'login.title'", "'setup.title'"})
+        self.assertEqual({back for _, back in calls} - {"null"}, {"''", "'set'"})
+
+    def test_sign_out_sits_on_the_home_screen_not_in_setup(self):
+        control = re.search(r"^VIEWS\.control = .*?^};", APP, re.S | re.M).group(0)
+        bar = re.search(r"bar\.append\((.*?)\n  \);", control, re.S).group(1)
+        self.assertIn("btn('logout', t('nav.logout'), logout, 'ghost')", bar)
+        # settings keeps the corner that holds "home" on the other pages
+        self.assertLess(bar.index("btn('logout'"), bar.index("btn('settings'"))
+        self.assertNotIn("logout", re.search(r"^VIEWS\.menu = .*?^};", APP, re.S | re.M).group(0))
+
     def test_text_inputs_and_dropdowns_share_one_height(self):
         css = (SRC / "app.css").read_text(encoding="utf-8")
         rule = re.search(r"^((?:input\[type=\w+\], )+select) \{(.*?)\}", css, re.S | re.M)
@@ -331,17 +355,28 @@ class Strings(unittest.TestCase):
         self.assertIn("k: 'season_on', ty: 'bool', ic: 'heat', l: 'set.env.season_on', show: (g) => g('out_src') === 'none'", block)
         self.assertEqual(block.count("g('out_src') === 'none' && g('season_on')"), 2)
 
-    def test_the_clock_sits_at_the_end_of_the_page_not_in_the_bar(self):
-        control = re.search(r"^VIEWS\.control = .*?^};", APP, re.S | re.M).group(0)
-        bar = re.search(r"bar\.append\((.*?)\n  \);", control, re.S).group(1)
-        self.assertNotIn("clock", bar)
-        page = re.search(r"main\.append\((.*?)\n  \);", control, re.S).group(1)
-        self.assertTrue(page.rstrip().rstrip(",").endswith("clockRow"))
-        self.assertIn("clearInterval(timer)", control)
+    def test_the_clock_sits_below_every_page_outside_the_views(self):
+        boot = re.search(r"^const boot = .*?^};", APP, re.S | re.M).group(0)
+        self.assertLess(boot.index("id: 'main'"), boot.index("id: 'now'"))
+        self.assertIn("setInterval(paintClock, 1000)", boot)
+        self.assertEqual(APP.count("class: 'now'"), 1)
+        # repainted on every view change and state update, only when signed in
+        for name in ("upd", "render"):
+            self.assertIn("paintClock();", re.search(rf"^const {name} = .*?^}};", APP, re.S | re.M).group(0))
+        self.assertIn("S.mode === 'ready'", re.search(r"^const paintClock = .*?^};", APP, re.S | re.M).group(0))
+
+    def test_the_firmware_version_ends_the_clock_line(self):
+        boot = re.search(r"^const boot = .*?^};", APP, re.S | re.M).group(0)
+        self.assertLess(boot.index("class: 'when'"), boot.index("class: 'ver'"))
+        paint = re.search(r"^const paintClock = .*?^};", APP, re.S | re.M).group(0)
+        self.assertIn("put(ver, sys.fw ? 'v' + sys.fw : '');", paint)
+        # shown before the device has the time: only the left part hides then
+        self.assertLess(paint.index("put(ver,"), paint.index("when.hidden = !known;"))
+        self.assertIn(".ver { margin-inline-start: auto; }", (SRC / "app.css").read_text(encoding="utf-8"))
 
     def test_the_clock_and_the_outdoor_tile_use_the_state(self):
-        self.assertIn("st.sys && st.sys.time", APP)
-        self.assertIn("U.clockText(", APP)
+        self.assertIn("const tm = sys.time;", APP)
+        self.assertIn("U.clockText(s, tm.offset_min, LANG, !!tm.clock_12h)", APP)
         self.assertIn("['outdoor', 'outdoor', 'env.outdoor',", APP)
 
     def test_demand_chips_need_the_field_and_have_names(self):

@@ -21,6 +21,7 @@
   "login.fix": "બટન 3 સેકન્ડ દબાવો",
 
   "nav.set": "સેટઅપ",
+  "nav.home": "હોમ",
   "nav.logout": "સાઇન આઉટ",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "ટાઇમ સર્વર",
   "set.net.tz": "સમય ઝોન",
   "set.net.dst": "ડેલાઇટ સેવિંગ",
+  "set.net.clock_12h": "સમય ફોર્મેટ",
   "set.net.public_state": "લૉગિન વિના સ્થિતિ",
   "set.net.public_state_note": "નેટવર્ક પરનો કોઈપણ લૉગિન વિના સ્થિતિ વાંચી શકે છે. કંઈપણ બદલવા માટે હજી પણ લૉગિન જરૂરી છે.",
   "set.mqtt.host": "હોસ્ટ",

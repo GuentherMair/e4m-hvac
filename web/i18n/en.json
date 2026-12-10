@@ -22,6 +22,7 @@
   "login.fix": "Hold button 3 s",
 
   "nav.set": "Setup",
+  "nav.home": "Home",
   "nav.logout": "Sign out",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -118,6 +119,7 @@
   "set.net.ntp": "Time server",
   "set.net.tz": "Time zone",
   "set.net.dst": "Daylight saving",
+  "set.net.clock_12h": "Time format",
   "set.net.public_state": "State without login",
   "set.net.public_state_note": "Anyone on the network can read the state without logging in. Changing anything still needs a login.",
   "set.mqtt.host": "Host",

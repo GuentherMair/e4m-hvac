@@ -38,16 +38,23 @@ body {
 [dir=rtl] .flip .i { transform: scaleX(-1); }
 
 .bar {
-  display: flex; align-items: center; gap: .5rem; min-block-size: 3.5rem;
+  display: flex; align-items: center; gap: .25rem; min-block-size: 3.5rem;
   padding-block-start: max(.5rem, env(safe-area-inset-top));
 }
+/* Narrower than other buttons: home has five things beside the unit's name. */
+.bar .btn.ghost { min-inline-size: 2.75rem; padding-inline: .25rem; }
 .bar h1 { margin: 0; font-size: 1.25rem; font-weight: 600; }
-.name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name {
+  flex: 1; min-inline-size: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .now {
-  display: flex; align-items: center; justify-content: center; gap: .4rem; margin: .8rem 0 1rem;
+  display: flex; align-items: center; gap: .8rem; margin: .8rem 0 1rem; padding-inline: 1rem;
   color: var(--mut); font-size: 1rem; font-variant-numeric: tabular-nums;
 }
 .now .i { inline-size: 1.2rem; block-size: 1.2rem; }
+.when { display: flex; align-items: center; gap: .4rem; }
+.ver { margin-inline-start: auto; }
 .chip {
   display: inline-flex; align-items: center; gap: .15rem; position: relative; color: var(--mut);
   padding-inline: .25rem;

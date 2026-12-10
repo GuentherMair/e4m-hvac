@@ -21,6 +21,7 @@
   "login.fix": "Taste 3 s halten",
 
   "nav.set": "Einstellungen",
+  "nav.home": "Startseite",
   "nav.logout": "Abmelden",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "Zeitserver",
   "set.net.tz": "Zeitzone",
   "set.net.dst": "Sommerzeit",
+  "set.net.clock_12h": "Zeitformat",
   "set.net.public_state": "Status ohne Anmeldung",
   "set.net.public_state_note": "Jeder im Netzwerk kann den Status ohne Anmeldung lesen. Änderungen erfordern weiterhin eine Anmeldung.",
   "set.mqtt.host": "Host",

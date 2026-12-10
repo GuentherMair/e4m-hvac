@@ -18,15 +18,19 @@
 | View | Content |
 |---|---|
 | Login | password field, go |
-| Control | big setpoint with +/-, power toggle, mode icon row (auto, dry, cool, fan, heat), fan speed, vane, wide vane, room temperature, env readings (if sensor present), link status dots (HVAC, MQTT, Wi-Fi RSSI) |
+| Control | big setpoint with +/-, power toggle, mode icon row (auto, dry, cool, fan, heat), fan speed, vane, wide vane, room temperature, env readings (if sensor present), link status dots (HVAC, MQTT, Wi-Fi RSSI), sign out, setup |
 | Setup (menu) | Wi-Fi, MQTT, Unit, Device, Maintenance |
 | Wi-Fi | scan list, password |
 | MQTT | host, port, user, password, base topic, name, discovery on/off |
 | Unit | C/F display, min/max setpoint, heat supported, LED on/off |
-| Device | hostname, admin password change |
+| Device | hostname, time server, time zone, 12h/24h time format, admin password change |
 | Maintenance | firmware upload with progress, reboot, factory reset, live log console, debug toggles (MQTT log, MQTT packets) |
 The first-boot/portal flow shows only a trimmed Setup view; an unclaimed device
 without an open window shows a two line button notice instead.
+
+Setup and every view below it have a back button and, top right, a home button.
+Every signed-in view ends with one line: the device's date and time on the
+left, its firmware version (`v1.2.3`) on the right.
 
 ## Source layout
 ```

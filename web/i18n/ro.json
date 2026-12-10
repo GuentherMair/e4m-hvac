@@ -21,6 +21,7 @@
   "login.fix": "Ține apăsat butonul 3 s",
 
   "nav.set": "Setări",
+  "nav.home": "Acasă",
   "nav.logout": "Deconectare",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "Server de timp",
   "set.net.tz": "Fus orar",
   "set.net.dst": "Ora de vară",
+  "set.net.clock_12h": "Format oră",
   "set.net.public_state": "Stare fără autentificare",
   "set.net.public_state_note": "Oricine din rețea poate citi starea fără autentificare. Modificările cer în continuare autentificare.",
   "set.mqtt.host": "Host",

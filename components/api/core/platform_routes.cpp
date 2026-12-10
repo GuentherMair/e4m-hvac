@@ -261,7 +261,8 @@ struct NetConfig {
            read_opt_string(o, "ntp_server", s, p.ntp_server, f) &&
            read_opt_int32(o, "tz_offset_min", p.tz_offset_min, f) &&
            read_opt_token(o, "tz_dst", s, units::parse_dst, p.tz_dst, f) &&
-           read_opt_bool(o, "public_state", p.public_state, f);
+           read_opt_bool(o, "public_state", p.public_state, f) &&
+           read_opt_bool(o, "clock_12h", p.clock_12h, f);
   }
 
   static void write(json::Writer& w, const settings::NetPublic& v) {
@@ -274,6 +275,7 @@ struct NetConfig {
     w.key("tz_dst").value(
         units::dst_token(static_cast<units::Dst>(v.tz_dst)));
     w.key("public_state").value(v.public_state);
+    w.key("clock_12h").value(v.clock_12h);
     w.end_object();
   }
 };

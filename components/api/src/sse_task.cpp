@@ -227,10 +227,12 @@ void SseTask::refresh_limits() {
   const bool display_f = shared.settings->unit().display_f;
   const units::TzRule tz{shared.settings->net().tz_offset_min,
                          static_cast<units::Dst>(shared.settings->net().tz_dst)};
+  const bool clock_12h = shared.settings->net().clock_12h;
   unlock_settings();
   shared.snapshot->set_limits(l);  // keeps the unit's `extended` latch
   shared.snapshot->set_display_f(display_f);
   shared.snapshot->set_tz(tz);
+  shared.snapshot->set_clock_12h(clock_12h);
 }
 
 void SseTask::publish_dirty(uint32_t bits) {

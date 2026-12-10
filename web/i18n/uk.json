@@ -21,6 +21,7 @@
   "login.fix": "Тримайте кнопку 3 с",
 
   "nav.set": "Налаштування",
+  "nav.home": "Головна",
   "nav.logout": "Вийти",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "Сервер часу",
   "set.net.tz": "Часовий пояс",
   "set.net.dst": "Літній час",
+  "set.net.clock_12h": "Формат часу",
   "set.net.public_state": "Стан без входу",
   "set.net.public_state_note": "Будь-хто в мережі може читати стан без входу. Для змін вхід, як і раніше, потрібен.",
   "set.mqtt.host": "Хост",

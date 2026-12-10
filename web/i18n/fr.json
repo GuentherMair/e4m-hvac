@@ -21,6 +21,7 @@
   "login.fix": "Maintenez le bouton 3 s",
 
   "nav.set": "Réglages",
+  "nav.home": "Accueil",
   "nav.logout": "Déconnexion",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "Serveur horaire",
   "set.net.tz": "Fuseau horaire",
   "set.net.dst": "Heure d'été",
+  "set.net.clock_12h": "Format de l'heure",
   "set.net.public_state": "État sans connexion",
   "set.net.public_state_note": "Toute personne du réseau peut lire l'état sans se connecter. Toute modification exige toujours une connexion.",
   "set.mqtt.host": "Hôte",

@@ -21,6 +21,7 @@
   "login.fix": "बटण 3 s धरून ठेवा",
 
   "nav.set": "सेटअप",
+  "nav.home": "होम",
   "nav.logout": "लॉग आउट",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "वेळ सर्व्हर",
   "set.net.tz": "वेळ क्षेत्र",
   "set.net.dst": "डेलाइट सेव्हिंग",
+  "set.net.clock_12h": "वेळ स्वरूप",
   "set.net.public_state": "लॉगिनशिवाय स्थिती",
   "set.net.public_state_note": "नेटवर्कवरील कोणीही लॉगिनशिवाय स्थिती वाचू शकतो. काहीही बदलण्यासाठी अजूनही लॉगिन आवश्यक आहे.",
   "set.mqtt.host": "होस्ट",

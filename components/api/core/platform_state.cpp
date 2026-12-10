@@ -63,6 +63,7 @@ void write_sys(json::Writer& w, const SysSnapshot& s) {
     w.key("time").begin_object();
     w.key("epoch").value(s.epoch_s);
     w.key("offset_min").value(static_cast<int64_t>(s.utc_offset_min));
+    w.key("clock_12h").value(s.clock_12h);
     w.end_object();
   }
   w.end_object();

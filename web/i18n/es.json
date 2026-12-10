@@ -21,6 +21,7 @@
   "login.fix": "Mantén el botón 3 s",
 
   "nav.set": "Ajustes",
+  "nav.home": "Inicio",
   "nav.logout": "Cerrar sesión",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "Servidor de hora",
   "set.net.tz": "Zona horaria",
   "set.net.dst": "Horario de verano",
+  "set.net.clock_12h": "Formato de hora",
   "set.net.public_state": "Estado sin sesión",
   "set.net.public_state_note": "Cualquiera en la red puede leer el estado sin iniciar sesión. Para cambiar algo sigue haciendo falta iniciar sesión.",
   "set.mqtt.host": "Host",

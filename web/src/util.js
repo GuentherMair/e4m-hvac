@@ -91,11 +91,12 @@ const E4MUtil = (() => {
   // The device's local time from its UTC epoch and offset (seconds, minutes).
   // The browser's own time zone plays no part: the shifted instant is
   // printed as if it were UTC.
-  const clockText = (epoch, offsetMin, lang) => {
+  const clockText = (epoch, offsetMin, lang, h12) => {
     const d = new Date((epoch + offsetMin * 60) * 1000);
     try {
       return new Intl.DateTimeFormat(lang || undefined, {
         timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+        hourCycle: h12 ? 'h12' : 'h23',
       }).format(d);
     } catch (e) {
       return d.toISOString().slice(0, 16).replace('T', ' ');

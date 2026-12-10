@@ -21,6 +21,7 @@
   "login.fix": "బటన్ 3 s నొక్కి ఉంచండి",
 
   "nav.set": "సెటప్",
+  "nav.home": "హోమ్",
   "nav.logout": "సైన్ అవుట్",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "సమయ సర్వర్",
   "set.net.tz": "సమయ మండలం",
   "set.net.dst": "పగటి ఆదా",
+  "set.net.clock_12h": "సమయ ఆకృతి",
   "set.net.public_state": "లాగిన్ లేకుండా స్థితి",
   "set.net.public_state_note": "నెట్‌వర్క్‌లో ఉన్న ఎవరైనా లాగిన్ లేకుండా స్థితిని చదవవచ్చు. ఏదైనా మార్చడానికి ఇప్పటికీ లాగిన్ అవసరం.",
   "set.mqtt.host": "హోస్ట్",

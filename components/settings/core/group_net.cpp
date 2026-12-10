@@ -15,6 +15,7 @@ NetPatch to_patch(const NetSettings& v) {
   p.tz_offset_min = v.tz_offset_min;
   p.tz_dst = v.tz_dst;
   p.public_state = v.public_state;
+  p.clock_12h = v.clock_12h;
   return p;
 }
 
@@ -29,6 +30,7 @@ NetPublic public_view(const NetSettings& v) {
   p.tz_offset_min = v.tz_offset_min;
   p.tz_dst = v.tz_dst;
   p.public_state = v.public_state;
+  p.clock_12h = v.clock_12h;
   return p;
 }
 
@@ -81,6 +83,7 @@ NetSettings NetCodec::apply(const Value& current, const Patch& p) {
   if (p.tz_offset_min) v.tz_offset_min = static_cast<int16_t>(*p.tz_offset_min);
   if (p.tz_dst) v.tz_dst = static_cast<uint8_t>(*p.tz_dst);
   if (p.public_state) v.public_state = *p.public_state;
+  if (p.clock_12h) v.clock_12h = *p.clock_12h;
   return v;
 }
 
@@ -93,6 +96,7 @@ size_t NetCodec::serialize(const Value& v, uint8_t* out, size_t cap) {
   w.i16(v.tz_offset_min);
   w.u8(v.tz_dst);
   w.boolean(v.public_state);
+  w.boolean(v.clock_12h);
   return w.size();
 }
 
@@ -108,6 +112,7 @@ bool NetCodec::deserialize(uint8_t version, const uint8_t* p, size_t n,
     return false;
   }
   if (version >= 3 && !r.boolean(v.public_state)) return false;
+  if (version >= 4 && !r.boolean(v.clock_12h)) return false;
   if (!r.finished()) return false;
   Errors errs;
   validate(v, to_patch(v), errs);

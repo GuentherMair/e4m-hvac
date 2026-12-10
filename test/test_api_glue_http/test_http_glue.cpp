@@ -531,6 +531,16 @@ void test_snapshot_display_unit() {
   TEST_ASSERT_FALSE(s.get().display_f);
 }
 
+void test_snapshot_clock_format() {
+  Snapshot s;
+  TEST_ASSERT_FALSE(s.get().sys.clock_12h);
+  s.set_clock_12h(true);
+  s.set_setup(true);  // other writers of `sys` keep it
+  TEST_ASSERT_TRUE(s.get().sys.clock_12h);
+  s.set_clock_12h(false);
+  TEST_ASSERT_FALSE(s.get().sys.clock_12h);
+}
+
 void test_snapshot_hvac_stale_rule() {
   Snapshot s;
   s.set_hvac_link(false);
@@ -757,6 +767,7 @@ int main() {
   RUN_TEST(test_snapshot_defaults_and_init);
   RUN_TEST(test_snapshot_extended_latch_survives_a_limits_reload);
   RUN_TEST(test_snapshot_display_unit);
+  RUN_TEST(test_snapshot_clock_format);
   RUN_TEST(test_snapshot_hvac_stale_rule);
   RUN_TEST(test_snapshot_env);
   RUN_TEST(test_snapshot_net);

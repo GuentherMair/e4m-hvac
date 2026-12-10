@@ -21,6 +21,7 @@
   "login.fix": "বোতাম 3 সেকেন্ড চাপুন",
 
   "nav.set": "সেটআপ",
+  "nav.home": "হোম",
   "nav.logout": "সাইন আউট",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "টাইম সার্ভার",
   "set.net.tz": "সময় অঞ্চল",
   "set.net.dst": "দিবালোক সঞ্চয়",
+  "set.net.clock_12h": "সময় বিন্যাস",
   "set.net.public_state": "লগইন ছাড়া অবস্থা",
   "set.net.public_state_note": "নেটওয়ার্কের যে কেউ লগইন ছাড়াই অবস্থা পড়তে পারে। কিছু পরিবর্তনের জন্য এখনও লগইন লাগে।",
   "set.mqtt.host": "হোস্ট",

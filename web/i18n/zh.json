@@ -21,6 +21,7 @@
   "login.fix": "按住按钮 3 秒",
 
   "nav.set": "设置",
+  "nav.home": "主页",
   "nav.logout": "退出登录",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "时间服务器",
   "set.net.tz": "时区",
   "set.net.dst": "夏令时",
+  "set.net.clock_12h": "时间格式",
   "set.net.public_state": "免登录读取状态",
   "set.net.public_state_note": "网络中的任何人都可以不登录读取状态。更改设置仍需登录。",
   "set.mqtt.host": "主机",

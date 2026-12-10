@@ -127,6 +127,7 @@ const upd = () => {
   pending = setTimeout(() => {
     pending = 0;
     if (cur && cur.upd) cur.upd();
+    paintClock();
   }, 0);
 };
 
@@ -307,6 +308,28 @@ const live = U.liveLink({
   awake: () => !D.hidden || S.uploading,
 });
 
+// ---- Clock --------------------------------------------------------------
+
+// The line under every signed-in page: the device's date and time, ticking on
+// between state updates, and its firmware version. It lives outside the views.
+let anchor = null;
+const paintClock = () => {
+  const row = $('now');
+  const sys = S.mode === 'ready' && S.st && S.st.sys;
+  row.hidden = !sys;
+  if (!sys) return;
+  const [when, ver] = row.children;
+  const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
+  put(ver, sys.fw ? 'v' + sys.fw : '');
+  const tm = sys.time;
+  const known = !!tm && typeof tm.epoch === 'number' && typeof tm.offset_min === 'number';
+  when.hidden = !known;  // until the device has the time
+  if (!known) return;
+  if (!anchor || anchor.src !== tm) anchor = { src: tm, at: performance.now() };
+  const s = tm.epoch + Math.floor((performance.now() - anchor.at) / 1000);
+  put(when.lastChild, U.clockText(s, tm.offset_min, LANG, !!tm.clock_12h));
+};
+
 // ---- Navigation ---------------------------------------------------------
 
 const VIEWS = {};
@@ -325,14 +348,18 @@ const render = () => {
   main.setAttribute('data-view', name);
   window.scrollTo(0, 0);
   if (cur.upd) cur.upd();
+  paintClock();
 };
 
-const setBar = (key, back, extra) => {
+// A page with a way `back` is below home and gets a home button, top right.
+// The pages before login pass null and get neither.
+const setBar = (key, back) => {
   const bar = $('bar');
   bar.textContent = '';
-  if (back !== null && back !== undefined) bar.append(btn('back', t('c.back'), () => go(back), 'ghost flip'));
+  const below = back !== null;
+  if (below) bar.append(btn('back', t('c.back'), () => go(back), 'ghost flip'));
   bar.append(h('h1', { text: key ? t(key) : '' }), h('span', { class: 'grow' }));
-  if (extra) bar.append(extra);
+  if (below) bar.append(btn('home', t('nav.home'), () => go(''), 'ghost'));
 };
 
 const authLost = () => {
@@ -449,22 +476,12 @@ VIEWS.control = (main) => {
   const cHvac = chip('ac', t('ctl.hvac'));
   const cMqtt = chip('mqtt', t('ctl.mqtt'));
   const cWifi = chip('wifi', t('ctl.wifi'));
-  // The device's own date and time at the end of the page, ticking between
-  // state updates.
-  const clock = h('time', { class: 'clock' });
-  const clockRow = h('p', { class: 'now', hidden: true }, ic('clock'), clock);
-  let anchor = null;
-  const paintClock = () => {
-    clockRow.hidden = !anchor;
-    if (!anchor) return;
-    const s = anchor.epoch + Math.floor((performance.now() - anchor.at) / 1000);
-    const text = U.clockText(s, anchor.off, LANG);
-    if (clock.textContent !== text) clock.textContent = text;
-  };
-  const timer = setInterval(paintClock, 1000);
+  // Settings keeps the corner, where the other pages have their home button:
+  // a second tap there must not sign out.
   bar.append(
-    h('span', { class: 'name', text: (S.hello && S.hello.name) || '' }), h('span', { class: 'grow' }),
-    cHvac.e, cMqtt.e, cWifi.e, btn('settings', t('nav.set'), () => go('set'), 'ghost'),
+    h('span', { class: 'name', text: (S.hello && S.hello.name) || '' }),
+    cHvac.e, cMqtt.e, cWifi.e,
+    btn('logout', t('nav.logout'), logout, 'ghost'), btn('settings', t('nav.set'), () => go('set'), 'ghost'),
   );
 
   const banner = h('div', { class: 'banner', role: 'status', hidden: true }, ic('warning'), h('span'));
@@ -519,18 +536,12 @@ VIEWS.control = (main) => {
       h('div', { class: 'sub' }, room, op, remote)),
     h('section', { class: 'card rows' }, rows.map((r) => r.el)),
     envCard,
-    clockRow,
   );
 
   return {
-    off: () => clearInterval(timer),
     upd: () => {
       const st = S.st;
       if (!st) return;
-      const tm = st.sys && st.sys.time;
-      if (!tm || typeof tm.epoch !== 'number' || typeof tm.offset_min !== 'number') anchor = null;
-      else if (!anchor || anchor.src !== tm) anchor = { src: tm, epoch: tm.epoch, off: tm.offset_min, at: performance.now() };
-      paintClock();
       const hvac = st.hvac || {};
       const lim = st.limits || { min: 16, max: 31, step: 1, heat: true };
       const f = disF();
@@ -626,7 +637,7 @@ VIEWS.control = (main) => {
 // ---- Menu ---------------------------------------------------------------
 
 VIEWS.menu = (main) => {
-  setBar('nav.set', '', btn('logout', t('nav.logout'), logout, 'ghost'));
+  setBar('nav.set', '');
   const items = [['wifi', 'wifi', 'nav.wifi'], ['mqtt', 'mqtt', 'nav.mqtt'], ['unit', 'temp', 'nav.unit']];
   if (S.st && S.st.env && S.st.env.present) items.push(['env', 'air', 'nav.env']);
   items.push(['device', 'chip', 'nav.device'], ['maint', 'upload', 'nav.maint']);
@@ -653,6 +664,7 @@ const DEFS = {
       k: 'tz_dst', ty: 'select', ic: 'clock', l: 'set.net.dst',
       opts: () => [['none', t('c.none')], ['eu', 'EU'], ['us', 'US'], ['au', 'AU'], ['nz', 'NZ']],
     },
+    { k: 'clock_12h', ty: 'seg', ic: 'clock', l: 'set.net.clock_12h', opts: [[true, '12h'], [false, '24h']] },
     { k: 'public_state', ty: 'bool', ic: 'lock', l: 'set.net.public_state' },
     { k: 'public_state_note', ty: 'note', ic: 'warning', text: 'set.net.public_state_note', show: (g) => g('public_state') },
   ],
@@ -1385,10 +1397,13 @@ const start = async () => {
 const boot = async () => {
   const app = $('app');
   app.append(h('header', { class: 'bar', id: 'bar' }), h('main', { id: 'main' }),
+    h('p', { id: 'now', class: 'now', hidden: true },
+      h('span', { class: 'when' }, ic('clock'), h('time')), h('span', { class: 'ver' })),
     h('div', { id: 'toast', class: 'toast', role: 'status', 'aria-live': 'polite' }),
     h('div', { id: 'ovl', class: 'ovl', hidden: true }));
   window.addEventListener('hashchange', () => { if (S.mode === 'ready') render(); });
   D.addEventListener('visibilitychange', () => live.refresh());
+  setInterval(paintClock, 1000);
   try {
     const m = JSON.parse(sessionStorage.getItem('e4m.msg') || 'null');
     sessionStorage.removeItem('e4m.msg');

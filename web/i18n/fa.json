@@ -21,6 +21,7 @@
   "login.fix": "دکمه ۳ ثانیه نگه دارید",
 
   "nav.set": "تنظیمات",
+  "nav.home": "خانه",
   "nav.logout": "خروج",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "سرور زمان",
   "set.net.tz": "منطقه زمانی",
   "set.net.dst": "ساعت تابستانی",
+  "set.net.clock_12h": "قالب زمان",
   "set.net.public_state": "وضعیت بدون ورود",
   "set.net.public_state_note": "هر کسی در شبکه می‌تواند وضعیت را بدون ورود بخواند. برای تغییر هر چیز همچنان ورود لازم است.",
   "set.mqtt.host": "میزبان",

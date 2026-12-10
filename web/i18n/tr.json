@@ -21,6 +21,7 @@
   "login.fix": "Düğmeyi 3 s basılı tut",
 
   "nav.set": "Kurulum",
+  "nav.home": "Ana sayfa",
   "nav.logout": "Çıkış",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "Zaman sunucusu",
   "set.net.tz": "Saat dilimi",
   "set.net.dst": "Yaz saati",
+  "set.net.clock_12h": "Saat biçimi",
   "set.net.public_state": "Oturumsuz durum",
   "set.net.public_state_note": "Ağdaki herkes durumu oturum açmadan okuyabilir. Değişiklik yapmak yine de oturum gerektirir.",
   "set.mqtt.host": "Sunucu",

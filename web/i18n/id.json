@@ -21,6 +21,7 @@
   "login.fix": "Tahan tombol 3 s",
 
   "nav.set": "Pengaturan",
+  "nav.home": "Beranda",
   "nav.logout": "Keluar",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "Server waktu",
   "set.net.tz": "Zona waktu",
   "set.net.dst": "Waktu musim panas",
+  "set.net.clock_12h": "Format waktu",
   "set.net.public_state": "Status tanpa login",
   "set.net.public_state_note": "Siapa pun di jaringan dapat membaca status tanpa login. Mengubah apa pun tetap perlu login.",
   "set.mqtt.host": "Host",

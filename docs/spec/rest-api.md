@@ -79,10 +79,11 @@ switch `ventilate` right now: `active`, `no_source`, `no_value`, `warm`,
 omitted while the climate data is unusable. The Ventilate tab of Setup →
 Sensor greys out the humidity thresholds and shows the reason unless it is
 `active`.
-`sys.time` is the device clock: `epoch` in UTC seconds and `offset_min`, the
-offset in force now (daylight saving included, `net.tz_*`). It is omitted until
-SNTP has set the clock (not before 2024-01-01); the web UI shows the local
-date and time from it.
+`sys.time` is the device clock: `epoch` in UTC seconds, `offset_min`, the
+offset in force now (daylight saving included, `net.tz_*`), and `clock_12h`,
+which mirrors `net.clock_12h`. It is omitted until SNTP has set the clock (not
+before 2024-01-01); the web UI shows the local date and time from it under
+every signed-in page.
 `env` is `{"present":false}` when no sensor responds. `env.valid.iaq` exists on
 BSEC2 builds only; elsewhere (ENV IV, BME688 without BSEC2) `valid` is
 `{"climate":true}`.
@@ -123,8 +124,9 @@ body is read; a refused call checks and counts nothing.
 GET returns all fields; PUT takes any subset (rules in `settings.md`) and
 answers with all of them. `out_src` is `none`, `mqtt` or `rest`; `mqtt`
 without `out_topic` and `rest` without `out_url` answer `invalid` on that
-field. `/api/config/net` gained `tz_offset_min` (minutes, multiples of 15) and
-`tz_dst` (`none`, `eu`, `us`, `au`, `nz`).
+field. `/api/config/net` gained `tz_offset_min` (minutes, multiples of 15),
+`tz_dst` (`none`, `eu`, `us`, `au`, `nz`) and `clock_12h` (boolean, default
+`false`; "Time format" in Setup → Device).
 
 `net.public_state` (boolean, default `false`; "State without login" in Setup →
 Device) lets anyone on the station side `GET /api/state` without a session or

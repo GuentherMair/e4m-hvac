@@ -21,6 +21,7 @@
   "login.fix": "ボタンを3秒長押し",
 
   "nav.set": "設定",
+  "nav.home": "ホーム",
   "nav.logout": "ログアウト",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "時刻サーバー",
   "set.net.tz": "タイムゾーン",
   "set.net.dst": "夏時間",
+  "set.net.clock_12h": "時刻の形式",
   "set.net.public_state": "ログインなしの状態取得",
   "set.net.public_state_note": "ネットワーク上の誰でも、ログインなしで状態を読み取れます。変更にはこれまで通りログインが必要です。",
   "set.mqtt.host": "ホスト",

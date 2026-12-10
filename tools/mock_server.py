@@ -385,7 +385,7 @@ class Device:
         self.cfg = {
             "net": {"hostname": "hvac-a1b2c3", "ssid": "Home-WiFi", "psk": "secretsecret",
                     "ntp_server": "pool.ntp.org", "tz_offset_min": 0, "tz_dst": "none",
-                    "public_state": False},
+                    "public_state": False, "clock_12h": False},
             "mqtt": {"host": "mqtt.local", "port": 1883, "user": "", "password": "",
                      "base_topic": "e4m/{host}", "discovery": True,
                      "discovery_prefix": "homeassistant", "env_interval_s": 30},
@@ -568,7 +568,8 @@ class Device:
         # Daylight saving is not simulated: the offset is the standard one.
         return {"fw": self.fw, "uptime_s": self.uptime(), "heap_free": 182000 - self.rng.randint(0, 900),
                 "setup": self.setup_active, "ota": self.ota["state"],
-                "time": {"epoch": int(time.time()), "offset_min": n["tz_offset_min"]}}
+                "time": {"epoch": int(time.time()), "offset_min": n["tz_offset_min"],
+                         "clock_12h": n["clock_12h"]}}
 
     def state(self):
         return {"hvac": self.hvac_json(), "limits": self.limits(), "env": self.env_json(),
@@ -783,9 +784,10 @@ def apply_net(dev, patch):
     v = opt_token(patch, "tz_dst", DST_RULES)
     if v is not None:
         c["tz_dst"] = v
-    v = opt_bool(patch, "public_state")
-    if v is not None:
-        c["public_state"] = v
+    for key in ("public_state", "clock_12h"):
+        v = opt_bool(patch, key)
+        if v is not None:
+            c[key] = v
     return c
 
 

@@ -732,6 +732,18 @@ class OutdoorConfig(Base):
             s, js, _, _ = self.put(c, "net", {"tz_dst": v})
             self.assertEqual((s, js["error"], js["field"]), (400, "invalid", "tz_dst"))
 
+    def test_time_format_is_24_hour_until_switched(self):
+        c, _ = self.authed()
+        self.assertIs(c.call("GET", "/api/config/net")[1]["clock_12h"], False)
+        self.assertIs(c.call("GET", "/api/state")[1]["sys"]["time"]["clock_12h"], False)
+        s, js, _, _ = self.put(c, "net", {"clock_12h": True})
+        self.assertEqual((s, js["clock_12h"]), (200, True))
+        self.assertIs(c.call("GET", "/api/state")[1]["sys"]["time"]["clock_12h"], True)
+        for v in ("12", 1, None):
+            with self.subTest(v=v):
+                s, js, _, _ = self.put(c, "net", {"clock_12h": v})
+                self.assertEqual((s, js["error"], js["field"]), (400, "invalid", "clock_12h"))
+
     def test_state_shows_the_clock_and_the_outdoor_value(self):
         c, _ = self.authed()
         self.assertEqual(self.put(c, "net", {"tz_offset_min": 60})[0], 200)

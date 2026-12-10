@@ -21,6 +21,7 @@
   "login.fix": "החזק את הכפתור 3 שניות",
 
   "nav.set": "הגדרות",
+  "nav.home": "בית",
   "nav.logout": "התנתק",
   "nav.wifi": "Wi-Fi",
   "nav.mqtt": "MQTT",
@@ -117,6 +118,7 @@
   "set.net.ntp": "שרת זמן",
   "set.net.tz": "אזור זמן",
   "set.net.dst": "שעון קיץ",
+  "set.net.clock_12h": "תבנית שעה",
   "set.net.public_state": "מצב ללא התחברות",
   "set.net.public_state_note": "כל מי שברשת יכול לקרוא את המצב בלי להתחבר. שינוי כלשהו עדיין דורש התחברות.",
   "set.mqtt.host": "שרת",
