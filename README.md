@@ -234,8 +234,8 @@ with or endorsed by Mitsubishi Electric.
 
 | Control | Setup | Unit settings |
 |---|---|---|
-| ![Heat pump control with room climate readings](docs/screenshots/control.jpg) | ![Setup menu](docs/screenshots/setup.jpg) | ![Unit settings](docs/screenshots/unit.jpg) |
+| ![Heat pump control with room and outdoor climate readings](docs/screenshots/control.jpg) | ![Setup menu](docs/screenshots/setup.jpg) | ![Unit settings](docs/screenshots/unit.jpg) |
 
 | Sensor settings | Service |
 |---|---|
-| ![Sensor settings with the flag thresholds](docs/screenshots/sensor.jpg) | ![Firmware update, reboot, debug switches and live log](docs/screenshots/service.jpg) |
+| ![Sensor settings with the Ventilate, Humidify and Outdoor tabs](docs/screenshots/sensor.jpg) | ![Firmware update, reboot, debug switches and live log](docs/screenshots/service.jpg) |
