@@ -5,19 +5,18 @@
 #include <optional>
 #include <string_view>
 
-#include "e4m/events.hpp"
+#include "e4m/product_events.hpp"
 #include "e4m/json/json.hpp"
-#include "e4m/types.hpp"
+#include "e4m/mqtt_link/payloads.hpp"
+#include "e4m/product_events.hpp"
 
 // Product part: JSON documents we publish. Each writer returns false when
 // the document did not fit or could not be completed; NaN is never printed.
 namespace e4m::mqtt_bridge {
 
-constexpr size_t kMaxStatePayload = 512;
-constexpr uint8_t kEnvSchema = 1;
+using namespace mqtt_link;
 
-constexpr std::string_view kOnline = "online";
-constexpr std::string_view kOffline = "offline";
+constexpr uint8_t kEnvSchema = 1;
 
 struct HvacStateView {
   bool link = false;
@@ -37,29 +36,9 @@ bool write_env_state(json::Writer& w, const EnvDocInput& in);
 // Sensor-loss document: every valid flag false, no measurements.
 bool write_env_loss(json::Writer& w, uint32_t seq, bool has_iaq);
 
-struct SysStateView {
-  std::string_view fw;
-  std::optional<uint32_t> ip4;  // network byte order, as in StaUp
-  std::optional<int> rssi;
-  uint64_t uptime_s = 0;
-  uint32_t heap_free = 0;
-  std::string_view reset;
-};
-bool write_sys_state(json::Writer& w, const SysStateView& v);
-
-struct ResultView {
-  uint32_t id = 0;
-  bool ok = false;
-  // json|invalid|range|unsupported|link|timeout|mismatch; empty when ok
-  std::string_view error;
-};
-bool write_result(json::Writer& w, const ResultView& v);
 std::string_view error_token(CmdReason r);
 
 // {"dir":"tx","hex":"fc 5a ..","t":<ms>}
 bool write_packet(json::Writer& w, const HvacPacket& p);
-
-// Dotted quad of an address in network byte order. out gets <= 15 chars.
-size_t format_ip4(uint32_t ip4, char (&out)[16]);
 
 }  // namespace e4m::mqtt_bridge

@@ -10,6 +10,7 @@
 #include "api_fake_ports.hpp"
 #include "api_fast_crypto.hpp"
 #include "auth_fake_crypto.hpp"
+#include "e4m/product_api/routes.hpp"
 #include "e4m/api/api.hpp"
 #include "e4m/auth/lockout.hpp"
 #include "e4m/auth/password.hpp"
@@ -49,7 +50,7 @@ inline std::vector<uint8_t> make_image(size_t size = 4096,
   };
   v[0] = 0xE9;
   v[1] = 5;
-  v[12] = 0x09;  // chip id ESP32-S3
+  v[12] = uint8_t(ota::kChipIdEsp32S3);
   le32(24, 0x3C010020);
   le32(28, uint32_t(size - 32));
   le32(32, 0xABCD5432);  // app descriptor magic
@@ -182,12 +183,13 @@ struct Rig {
   explicit Rig(bool with_admin = true)
       : system(clock),
         ota_writer(256 * 1024),
-        ota(ota_writer, ota_sink, clock, system, &log, kProject),
+        ota(ota_writer, ota_sink, clock, system, &log, kProject,
+            ota::kChipIdEsp32S3),
         settings(store, &changes, settings::DeviceContext{}),
         sessions(random),
         api(api::ApiDeps{clock, sessions, guard, crypto, random, settings,
-                         setup, wifi, logs, debug, system, state, commands,
-                         &ota, &log, api::BuildInfo{"1.2.3", "en", kProject}}) {
+                         setup, wifi, logs, debug, system, state,
+                         api::product_routes(product), &ca, &ota, &log, api::BuildInfo{"1.2.3", "en", kProject}}) {
     if (with_admin) set_admin();
     clock.advance_us(100 * kSec);
   }
@@ -288,7 +290,7 @@ struct Rig {
            commands.total() == 0 && system.calls() == 0 &&
            setup.saved.empty() && wifi.start_calls == 0 &&
            debug.apply_calls == 0 && ota_writer.begin_calls == 0 &&
-           ota_writer.write_calls == 0 && sessions.size() == sessions_base;
+           ota_writer.write_calls == 0 && ca.calls == 0 && sessions.size() == sessions_base;
   }
 
   fakes::FakeClock clock;
@@ -306,10 +308,12 @@ struct Rig {
   fakes::ApiFakeLog log;
   fakes::ApiFakeState state;
   fakes::ApiFakeCommands commands;
+  fakes::ApiFakeCa ca;
   fakes::OtaFakeWriter ota_writer;
   fakes::OtaFakeSink ota_sink;
   api::OtaUpload ota;
   settings::Settings settings;
+  api::ProductCtx product{&state, &commands, &settings};
   auth::SessionTable sessions;
   api::Api api;
   std::vector<std::string> secrets{kAdminPassword};

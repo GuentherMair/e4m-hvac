@@ -4,15 +4,20 @@ import http.client
 import io
 import json
 import os
+import pathlib
+import sys
 import threading
 import unittest
 from unittest import mock
 
-from webtest_common import build_web  # also puts tools/ on sys.path
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[2] / d)
+                for d in ("e4x-modules/test/web", "tools")]
 
-import device_smoke
-import fake_broker
-import mock_server
+from webtest_common import build_web  # noqa: E402
+
+import device_smoke  # noqa: E402
+import fake_broker  # noqa: E402
+import mock_server  # noqa: E402
 
 PW = "correct horse"
 

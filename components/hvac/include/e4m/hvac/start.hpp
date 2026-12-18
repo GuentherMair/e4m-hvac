@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 
 namespace e4m::hvac {
 

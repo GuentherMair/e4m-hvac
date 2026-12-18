@@ -24,28 +24,45 @@ Installing the pinned platform moved an older global `espressif32` to
 | `atoms3` (default) | `E4M_SENSOR_BME688`, `E4M_BSEC2` | bme68x, bsec2 | product, BME688 + IAQ |
 | `atoms3-nobsec` | `E4M_SENSOR_BME688` | bme68x | product, raw BME688 |
 | `atoms3-env4` | `E4M_SENSOR_ENV4` | - | product, SHT40 + BMP280 |
-| `atoms3-env4-marker` | `E4M_SENSOR_ENV4`, `E4M_VERSION_SUFFIX=-e2e` | - | OTA e2e only: same firmware, version `1.1.1-e2e`, tells the slots apart |
+| `atoms3-env4-marker` | `E4M_SENSOR_ENV4`, `E4M_VERSION_SUFFIX=-e2e` | - | OTA e2e only: same firmware, version `1.2.0-e2e`, tells the slots apart |
 | `atoms3-env4-crashtest` | `E4M_SENSOR_ENV4`, `E4M_VERSION_SUFFIX=-crash`, `E4M_TEST_CRASH_AFTER_BOOT_MS=20000` | - | OTA e2e only: `abort()` 20 s after boot while still pending verify, the bootloader must roll back |
 | `atoms3-env4-selftest` | `E4M_SENSOR_ENV4`, `E4M_SELFTEST` | - | bring-up only: `main/selftest.cpp` checks settings persistence, `esp_restart` and the factory reset over three boots, no network needed |
 | `native` | - | - | host unit tests (Unity) |
 | `hwcheck` | `E4M_SENSOR_BME688`, `E4M_HWCHECK` | bme68x | bring-up diagnostic, not product (`tools/hwcheck/`) |
 
 Each env sets `board_build.cmake_extra_args = -DE4M_SENSOR=bme688|env4 [-DE4M_BSEC2=ON]`.
-Root `CMakeLists.txt` -> `cmake/e4m.cmake: e4m_build_options()` turns them into
+Root `CMakeLists.txt` -> `cmake/options.cmake: e4m_build_options()` turns them into
 `-DE4M_*` for every component and runs the fetch scripts. `build_flags` do NOT
 reach IDF components under PlatformIO; do not use them for macros.
+
+## Shared modules
+`e4x-modules/` is a git submodule with the components, web core, tools, fakes
+and tests that all firmwares share. The commit it points to is part of this
+repository's history, so a checkout always builds with the version it was
+tested with.
+
+| Task | Command |
+|---|---|
+| After clone or pull | `git submodule update --init` |
+| Take a newer version | `git -C e4x-modules fetch && git -C e4x-modules checkout <tag or commit>`, `tools/check.sh`, then commit `e4x-modules` here |
+| Change a shared module | work on a branch inside `e4x-modules/`, test with `tools/check.sh` there and here, push it there first, then commit the new pointer here |
+
+CMake finds the components through `EXTRA_COMPONENT_DIRS` (root
+`CMakeLists.txt`), PlatformIO's host tests through `lib_extra_dirs`. What a
+firmware has to provide is in `e4x-modules/docs/product-contract.md`.
 
 ## Commands
 | Task | Command |
 |---|---|
+| Get the shared modules | `git submodule update --init` (see "Shared modules") |
 | Everything | `tools/check.sh` (layers, web blob, host tests, web tests incl. `node --test`, 3 firmware envs, sizes) |
 | Host tests | `pio test -e native` (always `-e native`; bare `pio test` would target device envs) |
 | One suite | `pio test -e native -f test_units` |
 | Firmware | `pio run -e atoms3` (or `atoms3-nobsec`, `atoms3-env4`) |
 | Flash | `pio run -e atoms3 -t upload --upload-port <port>` |
 | Fetch vendor code by hand | `python3 tools/fetch_bsec2.py`, `python3 tools/fetch_bme68x.py` |
-| Image size vs OTA slot | `python3 tools/size_report.py [--partitions CSV] [env...]` (slot size read from `partitions.csv`, see `docs/flash-layout.md`) |
-| Bounded serial read | `python tools/serial_capture.py <port> <seconds> [--reset] [--until REGEX]` (penv python) |
+| Image size vs OTA slot | `python3 e4x-modules/tools/size_report.py [--partitions CSV] env...` (slot size read from `partitions.csv`, see `docs/flash-layout.md`) |
+| Bounded serial read | `python e4x-modules/tools/serial_capture.py <port> <seconds> [--reset] [--until REGEX]` (penv python) |
 
 Never open an unbounded monitor in agent runs: macOS has no `timeout`.
 `serial_capture.py --reset` pulses EN through RTS, so the first boot line is
@@ -60,20 +77,20 @@ captured; IO0 stays high so the chip never enters download mode.
   `test/web/index.js`. Same suites.
 
 ## Web UI pipeline
-`web/` -> `tools/build_web.py` -> one packed blob linked into the `api` component.
+`e4x-modules/web/` + `web/` -> `e4x-modules/tools/build_web.py` -> one packed blob linked into the `api` component.
 ```
-python3 tools/build_web.py --lang en --out build/web \
+python3 e4x-modules/tools/build_web.py --lang en --out build/web \
         --pack build/web/web.bin --pack-cpp build/web/web_blob.cpp
 ```
-- `--pack` writes the blob in the format of `components/api/include/e4m/api/asset_pack.hpp`
+- `--pack` writes the blob in the format of `e4x-modules/components/api/include/e4m/api/asset_pack.hpp`
   (index page is `/index.html`, every entry gzip -9, deterministic bytes);
   `--pack-cpp` wraps it as `e4m::api::kWebBlob`, `kWebBlobSize` and `kWebLang`
   (the language the UI strings were built with; `GET /api/hello` reports it).
   Files are rewritten only when their bytes change, so a no-op build does not recompile.
 - Language: `custom_ui_lang` in `platformio.ini` (default `en`; `web/i18n/<code>.json`).
 - PlatformIO compiles component sources itself and never runs CMake custom commands, so
-  `extra_scripts = pre:tools/pio_web.py` builds the blob before every `pio run`
-  (language from `env.GetProjectOption("custom_ui_lang")`). `cmake/e4m.cmake: e4m_embed_web()`
+  `extra_scripts = pre:e4x-modules/tools/pio_web.py` builds the blob before every `pio run`
+  (language from `env.GetProjectOption("custom_ui_lang")`). `e4x-modules/cmake/e4m.cmake: e4m_embed_web()`
   declares the same output for `idf.py` (custom command with `web/`, the tool and
   `platformio.ini` as dependencies). Both write `build/web/` (gitignored); nothing generated is committed.
 - The glue serves the stored gzip bytes with `Content-Encoding: gzip`, `ETag` (FNV-1a of
@@ -139,15 +156,15 @@ Applied after the first board measurements (below), NOT yet measured on the boar
 | `ESP_SYSTEM_EVENT_TASK_STACK_SIZE` | 2304 | 3072 | 1520 B never used |
 | `LWIP_TCPIP_TASK_STACK_SIZE` (tiT) | 3072 | 4096 | 1240 B never used |
 | `ESP_TIMER_TASK_STACK_SIZE` | 3584 | 4096 | runs reboot, NVS erase, mark-valid |
-App event queue 32 -> 64 (`board/include/e4m/rtos.hpp`), subscriber slots 24 -> 32. Expected net
+App event queue 32 -> 64 (`e4m/rtos.hpp`), subscriber slots 24 -> 32. Expected net
 effect: about +6 KB for the RX buffers, -4.5 KB for the stacks; the 150 KB budget at 60 s with
 MQTT and one SSE client still needs the measurement (the reviewers estimated 128 KB before).
 Ideas if it stays short: AMPDU RX off, `RX_BA_WIN`/static RX 4, smaller lwIP windows.
 
 ## Hardware bring-up notes
-- Serial: `python tools/serial_capture.py /dev/cu.usbmodemXXXX 60 --reset` (reopens the port when the
+- Serial: `python e4x-modules/tools/serial_capture.py /dev/cu.usbmodemXXXX 60 --reset` (reopens the port when the
   chip restarts and USB re-enumerates). Do NOT hold RTS (reset) for long: it can wedge the host-side CDC
-  driver (no output, esptool "No serial data received"). `tools/usb_reenumerate.c` (macOS, IOKit,
+  driver (no output, esptool "No serial data received"). `e4x-modules/tools/usb_reenumerate.c` (macOS, IOKit,
   selects the device by its USB serial number) recovered it without touching the board.
 - macOS redacts SSIDs in `system_profiler SPAirPortDataType` (`<redacted>`, no Location permission), so
   the setup SSID is confirmed from the serial log (`net_wifi: AP 'HVAC-<last6>' on channel 1`).
@@ -177,16 +194,16 @@ build in both targets.
 
 | Target | How |
 |---|---|
-| IDF | `components/<name>/CMakeLists.txt` calls `e4m_component([REQUIRES ..] [PRIV_REQUIRES ..])` (macro in `cmake/e4m.cmake`): globs `core/*.cpp` + `src/*.cpp`, public `include/`, private `core/` + `src/`. C++ gets `-std=c++17 -Wall -Wextra -Werror` (vendored C is exempt). |
-| native | `lib_extra_dirs = components`; each `components/<name>/library.json` sets `srcDir=core`, `includeDir=include`, so `src/` (IDF glue) is invisible to the host. Flags come from the `native` env: `-std=c++17 -Wall -Wextra -Werror -I test/fakes`. |
+| IDF | `components/<name>/CMakeLists.txt` calls `e4m_component([REQUIRES ..] [PRIV_REQUIRES ..])` (macro in `e4x-modules/cmake/e4m.cmake`): globs `core/*.cpp` + `src/*.cpp`, public `include/`, private `core/` + `src/`. C++ gets `-std=c++17 -Wall -Wextra -Werror` (vendored C is exempt). |
+| native | `lib_extra_dirs = components, e4x-modules/components`; each `components/<name>/library.json` sets `srcDir=core`, `includeDir=include`, so `src/` (IDF glue) is invisible to the host. Flags come from the `native` env: `-std=c++17 -Wall -Wextra -Werror -I test/fakes -I e4x-modules/test/fakes`. |
 
 Rules that follow:
 - Pure public headers go in `include/e4m/<name>/`; headers that need IDF go in `src/`.
 - Cross-component references use `REQUIRES` (IDF) and are found by `#include` (LDF, `chain+`) on the host.
 - LDF scans only project and library sources, not headers under `-I test/fakes`:
   a test file must itself `#include` one header of every component it uses
-  (see `test/test_fakes/test_fake_clock.cpp`).
-- Ports (`IClock`, later `IUart`, `IStore`, ...) live in `components/app_events/include/e4m/ports.hpp`, namespace `e4m`.
+  (see `e4x-modules/test/test_fakes/test_fake_clock.cpp`).
+- Ports (`IClock`, later `IUart`, `IStore`, ...) live in `e4x-modules/components/app_events/include/e4m/ports.hpp`, namespace `e4m`.
 - `board` and `units` are classified `platform` (everything may depend on them).
 - Early-expansion gotcha: IDF evaluates component CMake once in script mode;
   no `CONFIGURE_DEPENDS` or targets there (handled inside `e4m_component`).
@@ -219,12 +236,12 @@ by what is referenced (`--gc-sections`), so size grows when real BSEC calls land
 - Image header flash mode is DIO by design; the second-stage bootloader switches to QIO (boot log: `qio_mode`).
 - IDF passes `-std=gnu++2b` first; our later `-std=c++17` wins.
 - Reset reason after flashing is `USB peripheral`; `esp_restart()` shows `software`.
-- System `python3` may be 3.12+: `unittest discover` on an empty `test/web` exits 5, which `check.sh` accepts.
+- System `python3` may be 3.12+, where `unittest discover` exits 5 without tests: `project_check.sh` runs it only where `test_*.py` files exist.
 - WS2812 on GPIO35 is GRB wire order; the M5 library caps brightness at 40/255.
-- mDNS and `led_strip` are IDF managed components (declared in `components/net` / `components/status_led` `idf_component.yml`, fetched into `managed_components/` at configure time; `REQUIRES mdns` works with the short name).
+- mDNS and `led_strip` are IDF managed components (declared in the `idf_component.yml` of `net` and `status_led` in `e4x-modules`, fetched into `managed_components/` at configure time; `REQUIRES mdns` works with the short name).
 - PlatformIO builds components itself: CMake `add_custom_command` rules are not run (see "Web UI pipeline").
 - After editing `sdkconfig.defaults`, delete `sdkconfig.<env>`; `touch CMakeLists.txt` after editing a component `CMakeLists.txt`.
-- Image sizes (bytes, `check.sh` output): `atoms3` 1 180 992, `atoms3-nobsec` 1 136 064, `atoms3-env4` 1 133 200 (36-38 % of a 3 MiB slot; the limit is 10 % of the slot free).
+- Image sizes (bytes, `check.sh` output): `atoms3` 1 180 992, `atoms3-nobsec` 1 136 064, `atoms3-env4` 1 133 200 before MQTT over TLS, which adds about 6 KB (36-38 % of a 3 MiB slot; the limit is 10 % of the slot free).
 
 ## Event bus sizing
 The app event queue holds 16 events and the `app_evt` stack is 4608 B. Both
@@ -234,7 +251,7 @@ come from the board, with these rules:
   The deepest path is the slow-handler warning (`kSlowHandlerUs`), which logs
   from `app_evt` through the logbus hook.
 
-`test/test_app_events` pins both constants to the measured values below:
+`e4x-modules/test/test_app_events` pins both constants to the measured values below:
 re-measure before changing either.
 
 Scenario (`atoms3-env4`, no HVAC unit attached, a bench unit): boot with STA, an

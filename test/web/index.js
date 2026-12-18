@@ -1,6 +1,4 @@
 'use strict';
-// `node --test test/web` resolves the directory to this file; it pulls in
-// every suite so a single command covers them all.
+// `node --test test/web` resolves the directory to this file.
 require('./temp.test.js');
-require('./util.test.js');
-require('./syntax.test.js');
+require('./helpers.test.js');

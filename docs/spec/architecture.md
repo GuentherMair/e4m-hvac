@@ -27,6 +27,7 @@ platformio.ini            envs: atoms3, atoms3-nobsec, atoms3-env4, native
 partitions.csv            nvs, otadata, ota_0 3M, ota_1 3M (docs/flash-layout.md)
 sdkconfig.defaults        IDF options (rollback on, size opt, log level, ...)
 main/                     app_main: build objects, inject ports, start
+e4x-modules/              git submodule: shared components, web core, tools, tests
 components/<name>/
     core/                 PURE C++ (namespace e4m::<name>), host-testable
     include/e4m/<name>/   public headers
@@ -34,14 +35,17 @@ components/<name>/
     CMakeLists.txt
 test/<name>/test_*.cpp    Unity suites (native env)
 test/fakes/               shared fakes (clock, uart, store, i2c, crypto)
-web/                      SPA sources + i18n tables (see i18n-ui.md)
-tools/                    build_web.py, check.sh, device_smoke.py
+web/                      product part of the SPA + i18n tables (see i18n-ui.md)
+tools/                    check.sh, mock_server.py, device_smoke.py, vendor fetch
 docs/                     documentation (this folder)
 ```
 Cores must build for both targets from the same files. Phase 3 proves and
 documents the mechanism in `docs/spec/testing.md`.
 
 ## Components
+Own ones: `board`, `product`, `product_api`, `cn105`, `hvac`, `sensors`,
+`outdoor`, `mqtt_bridge`. The others come from `e4x-modules`.
+
 | Component | `core/` (pure) | Glue |
 |---|---|---|
 | `board` | pin map, capability constants | - |
@@ -51,8 +55,11 @@ documents the mechanism in `docs/spec/testing.md`.
 | `units` | C/F conversion, clamping, local time (UTC offset, DST rules) | - |
 | `settings` | schema, defaults, validation, (de)serialise | NVS `IStore` |
 | `auth` | password hash/verify, session table, CSRF rule, lockout | mbedtls `ICrypto`, `esp_random` |
+| `product` | names, events, tokens and settings groups of this firmware | - |
+| `product_api` | REST routes, state and SSE events of heat pump and sensors | bus subscriptions |
 | `api` | routes: request -> response as pure functions | `esp_http_server`, SSE, static assets |
-| `mqtt_bridge` | topics, payload codec, HA discovery builder | `esp-mqtt` |
+| `mqtt_link` | connection life cycle, discovery engine, `sys/*` topics, CA store | `esp-mqtt`, TLS, bridge task |
+| `mqtt_bridge` | heat pump and sensor topics, payloads, commands, entities | bus subscriptions |
 | `net` | STA/AP state machine, backoff, setup window | Wi-Fi, DNS captive, mDNS, scan |
 | `sensors` | `IEnvSensor`, compensation math, sample scheduling, demand flags | I2C driver, BME688/BSEC2 |
 | `outdoor` | outdoor temperature parser, poll back-off | REST poller task (`esp_http_client`, TLS) |
@@ -68,7 +75,7 @@ glue may depend on its own `core` plus `settings`/`app_events`. No cycles.
 ## Runtime model
 - Dedicated **app event loop** (own task, prio 5, 4.5 KB) separate from the
   system loop used by Wi-Fi/IP. Handlers must not block.
-- Tasks (priorities relative; final numbers live in `components/board/include/e4m/rtos.hpp`):
+- Tasks (priorities relative; final numbers live in `e4m/rtos.hpp` of `e4x-modules` and in `components/board/include/e4m/product_rtos.hpp`):
   | Task | Why | Notes |
   |---|---|---|
   | `hvac` | UART event queue + command queue + timer ticks | actor, highest app prio, pinned to core 1 |
@@ -121,7 +128,7 @@ only and not translated.
 ## Budgets (checked by `tools/check.sh`)
 | Metric | Budget |
 |---|---|
-| App image (every env) | leaves >= 10 % of the smallest OTA slot free (`partitions.csv`, `tools/size_report.py`) |
+| App image (every env) | leaves >= 10 % of the smallest OTA slot free (`partitions.csv`, `e4x-modules/tools/size_report.py`) |
 | Free internal heap 60 s after boot, Wi-Fi + MQTT + 1 SSE client | >= 150 KB (AP-only, no clients, measured: 166 KB, `toolchain.md`) |
 | Largest free block | >= 60 KB |
 | Min-ever free heap under load (MQTT + 3 SSE clients + REST every 2 s), measured on the board | >= 125 KB (measured 129.6 KB; idle 154 KB; largest block 98-114 KB) |
@@ -148,25 +155,20 @@ and certificate chain only; other chains may need more.
 - Public headers documented by types and names first; comment only intent.
 
 ## Platform and product
-Future firmwares (fresh-air exchanger, purifier and humidifier controllers
-built on custom ESP32 boards) must be able to reuse the generic parts. Keep
-the split explicit from day one; do NOT build a second firmware now.
+Other firmwares (fresh-air unit, garage door) are built on the same generic
+parts. These live in the repository `e4x-modules`, here a git submodule.
 
-| Layer | Components | Rule |
+| Layer | Where | Rule |
 |---|---|---|
-| Platform (generic) | `app_events` (core), `settings` (engine), `auth`, `api` (router/SSE engine), `mqtt_bridge` (client, availability, discovery engine), `net`, `logbus`, `ota`, `system`, `ui_button`, `status_led`, web build tool | No HVAC or sensor knowledge. No product headers. |
-| Product (this firmware) | `cn105`, `hvac`, `sensors`, `outdoor`, product settings groups, product routes, product MQTT topics, product discovery entities, SPA views | May depend on platform; never the reverse. |
+| Platform (generic) | `e4x-modules/components`: `app_events`, `settings`, `auth`, `api`, `mqtt_link`, `net`, `logbus`, `ota`, `system`, `ui_button`, `status_led`, `units`, `e4m_json`; web core and tools | No HVAC or sensor knowledge. |
+| Product (this firmware) | `components/`: `board`, `product`, `product_api`, `mqtt_bridge`, `cn105`, `hvac`, `sensors`, `outdoor`; `web/` | May depend on platform; never the reverse. |
 
-Seams (small registries, pure, unit-tested; the platform calls them, the
-product fills them in `main/`):
-- **Settings groups**: product registers `{name, schema, defaults, validator}`.
-- **API routes**: product registers `{method, path, auth class, handler}`.
-- **State sections**: product registers snapshot sections (`hvac`, `env`) that
-  `GET /api/state` and SSE include.
-- **MQTT topics + discovery entities**: product registers publishers,
-  subscribers and HA entity descriptors.
-- **Event ids**: the platform owns `SYS`/`NET`/`MQTT`/`UI`; each product owns
-  its own bases (`HVAC`, `CMD`, `SENSOR`).
-Directory hint: `components/` (all), with platform vs product recorded in
-each component's `README` line 1 and enforced by a dependency check in
-`tools/check.sh` (platform components must not include product headers).
+Seams (`e4x-modules/docs/product-contract.md`):
+- **Names and pins**: `e4m/product.hpp`, read by the platform at compile time.
+- **Events**: `product_events.hpp` numbers its own bases and settings groups.
+- **Settings groups**: `product_settings.hpp` lists `unit` and `env`.
+- **API**: `product_api` implements `api::IProductApi` (routes, state members,
+  SSE events).
+- **MQTT**: `mqtt_bridge` derives from `BridgeCore` (topics, commands,
+  entities) and `BridgeTask` (bus subscriptions).
+- **Web UI**: `web/src/product.js` fills in views, forms and menu entries.

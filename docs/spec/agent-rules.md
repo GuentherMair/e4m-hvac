@@ -14,8 +14,8 @@ Every agent reads this file plus the documents named in its brief.
 - You own ONLY the directories named in your brief (normally
   `components/<name>/` and `test/test_<name>/`, plus uniquely named files in
   `test/fakes/`). Do not edit anything else.
-- Never edit `components/app_events/` (shared contracts: `types.hpp`,
-  `events.hpp`, `tokens.hpp`), `docs/`, `platformio.ini`, `tools/`,
+- Never edit `e4x-modules/` (a submodule shared with other firmwares),
+  `components/product/` (contracts of this one), `docs/`, `platformio.ini`, `tools/`,
   `CMakeLists.txt`, `cmake/`. If you need a change there, do not make it:
   describe it precisely in your report and work around it locally.
 - Component-specific ports (interfaces for I/O) live in the component that
@@ -29,7 +29,7 @@ Every agent reads this file plus the documents named in its brief.
   `e4m::<name>` (or `e4m` for shared vocabulary). No ESP-IDF, FreeRTOS or
   Arduino includes in `core/` or `include/`. IDF glue only in `src/` and only
   if your brief says so.
-- Match the existing pattern in `components/units` (library.json, CMakeLists).
+- Match the existing pattern in `components/cn105` (library.json, CMakeLists).
   New `.cpp` files in `core/` are picked up automatically by both builds.
 - C++17, no exceptions, no RTTI, `-Wall -Wextra -Werror`. Prefer
   `std::array`, `std::string_view`, `std::optional`, `enum class`; fixed
@@ -46,7 +46,7 @@ Every agent reads this file plus the documents named in its brief.
   own binary with its own `main`). A test file must `#include` one header of
   every component it uses (LDF limitation, see `spec/toolchain.md`).
 - Fakes you create go in `test/fakes/` with a name prefixed by your
-  component, e.g. `test/fakes/auth_fake_crypto.hpp`.
+  component, e.g. `test/fakes/hvac_fake_unit.hpp`.
 - Tests are deterministic, order-independent and run in well under 10 s per
   suite.
 

@@ -1,17 +1,17 @@
-include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/e4m.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../e4x-modules/cmake/e4m.cmake)
 
 # Early expansion cannot see E4M_* options: requirements stay unconditional.
-e4m_component(REQUIRES app_events units
+e4m_component(REQUIRES product app_events units
               PRIV_REQUIRES board log esp_driver_i2c esp_timer nvs_flash)
 
 if(TARGET ${COMPONENT_LIB})
     if(E4M_SENSOR STREQUAL "bme688")
-        set(bme68x_dir ${E4M_ROOT}/vendor/bme68x)
+        set(bme68x_dir ${CMAKE_CURRENT_LIST_DIR}/../../vendor/bme68x)
         target_sources(${COMPONENT_LIB} PRIVATE ${bme68x_dir}/bme68x.c)
         target_include_directories(${COMPONENT_LIB} PRIVATE ${bme68x_dir})
     endif()
     if(E4M_BSEC2)
-        set(bsec_dir ${E4M_ROOT}/vendor/bsec2)
+        set(bsec_dir ${CMAKE_CURRENT_LIST_DIR}/../../vendor/bsec2)
         target_include_directories(${COMPONENT_LIB} PRIVATE ${bsec_dir}/inc)
         target_link_libraries(${COMPONENT_LIB} PUBLIC
                               ${bsec_dir}/esp32s3/libalgobsec.a)

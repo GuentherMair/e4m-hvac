@@ -4,7 +4,7 @@
 #include <limits>
 
 #include "e4m/sensors/derived.hpp"
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 #include "suites.hpp"
 
 namespace {

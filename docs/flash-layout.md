@@ -27,7 +27,7 @@ image that leaves less than 10 % of the smallest app slot free; with 3 MiB
 slots that is 2,831,155 B.
 
 ```bash
-python3 tools/size_report.py
+python3 e4x-modules/tools/size_report.py atoms3 atoms3-nobsec atoms3-env4
 ```
 
 ```text
@@ -46,7 +46,7 @@ atoms3-env4        1133200    2831155    3145728  36.0%  ok
 | `platformio.ini`: `board_upload.flash_size` (unset) | flash size for the table check and `esptool`; without it the board file `m5stack-atoms3` supplies `8MB` | the chip size differs |
 | `sdkconfig.defaults`: `CONFIG_ESPTOOLPY_FLASHSIZE_8MB` | flash size written into the image headers | the chip size differs |
 | `sdkconfig.defaults`: `CONFIG_PARTITION_TABLE_CUSTOM_FILENAME`, `CONFIG_PARTITION_TABLE_FILENAME` | file name of the table | the file is renamed |
-| `tools/size_report.py`, `tools/mock_server.py`, `tools/device_smoke.py` | smallest app slot (size limit, OTA upload limit, oversize upload test) | never: they read the table through `tools/partition_table.py` |
+| `e4x-modules/tools/size_report.py`, `tools/mock_server.py`, `tools/device_smoke.py` | smallest app slot (size limit, OTA upload limit, oversize upload test) | never: they read the table through `e4x-modules/tools/partition_table.py` |
 
 The firmware has no partition offset or size compiled in. OTA takes the
 target slot from `esp_ota_get_next_update_partition()`, so the upload limit
@@ -107,7 +107,8 @@ It was built and checked on the host for the ESP32-S3 only, not flashed on a
 5. Check that the images fit the new slots. All three must say `ok`.
 
    ```bash
-   python3 tools/size_report.py --partitions partitions-4mb.csv
+   python3 e4x-modules/tools/size_report.py --partitions partitions-4mb.csv \
+           atoms3 atoms3-nobsec atoms3-env4
    ```
 
    ```text

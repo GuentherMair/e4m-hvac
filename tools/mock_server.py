@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fake device for exercising the web UI without hardware.
 
-    python3 tools/build_web.py --lang en --out build/web
+    python3 e4x-modules/tools/build_web.py --lang en --out build/web
     python3 tools/mock_server.py            # prints the admin password
 
 Serves build/web and implements the REST + SSE contract of
@@ -26,12 +26,14 @@ import threading
 import time
 import urllib.parse
 
-import partition_table
-
 REPO = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "e4x-modules/tools"))
+
+import partition_table  # noqa: E402
 MAX_BODY = 4096
 PUBLIC_MAX_BODY = 1536  # firmware: kPublicBodyMaxBytes (login, setup)
-# Same value as kContentSecurityPolicy in components/api/include/e4m/api/http_glue.hpp
+# Same value as kContentSecurityPolicy in the shared
+# e4x-modules/components/api/include/e4m/api/http_glue.hpp
 # (test/web/test_mock_server.py compares the two files).
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
@@ -177,6 +179,11 @@ def topic_problem(s, key, max_bytes):
 # ---- outdoor input, season and time zone -----------------------------------
 
 OUT_SOURCES = ("none", "mqtt", "rest")
+
+# The firmware parses the certificate; here its shape is enough.
+CA_MAX = 3583
+CA_PEM = re.compile(r"(-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+"
+                    r"-----END CERTIFICATE-----\s*)+\Z")
 OUTDOOR_C = 4.0  # what the simulated outdoor sensor reports
 DST_RULES = ("none", "eu", "us", "au", "nz")
 # key: (min, max, default)
@@ -272,8 +279,8 @@ def humid_wanted(cur, rh, c):
 # ---- login lockout ---------------------------------------------------------
 
 class LoginGuard:
-    """components/auth LoginGuard: per source (8 slots) plus a global backstop
-    that counts each source's first five failures only."""
+    """e4x-modules/components/auth LoginGuard: per source (8 slots) plus a
+    global backstop that counts each source's first five failures only."""
     SLOTS = 8
     THRESHOLD = 5
     GLOBAL_THRESHOLD = 20
@@ -386,16 +393,18 @@ class Device:
             "net": {"hostname": "hvac-a1b2c3", "ssid": "Home-WiFi", "psk": "secretsecret",
                     "ntp_server": "pool.ntp.org", "tz_offset_min": 0, "tz_dst": "none",
                     "public_state": False, "clock_12h": False},
-            "mqtt": {"host": "mqtt.local", "port": 1883, "user": "", "password": "",
+            "mqtt": {"host": "mqtt.local", "port": 1883, "tls": False, "user": "", "password": "",
                      "base_topic": "e4m/{host}", "discovery": True,
-                     "discovery_prefix": "homeassistant", "env_interval_s": 30},
+                     "discovery_prefix": "homeassistant"},
             "unit": {"display_f": False, "min_c": 16, "max_c": 31, "step": 1, "heat_supported": True,
                      "led_enabled": True, "remote_temp_timeout_s": 300},
             "env": {"temp_offset_c": 0.0, "altitude_m": 0,
                     **{k: v[2] for k, v in DEMAND_FIELDS.items()},
                     "out_src": "none", "out_topic": "", "out_url": "", "out_path": ".temperature",
-                    **{k: v[2] for k, v in OUTDOOR_FIELDS.items()}, "season_on": False},
+                    **{k: v[2] for k, v in OUTDOOR_FIELDS.items()}, "season_on": False,
+                    "interval_s": 30},
         }
+        self.ca = ""
 
     def uptime(self):
         return int(time.monotonic() - self.t0)
@@ -811,9 +820,9 @@ def apply_mqtt(dev, patch):
     if v is not None:
         topic_problem(v, "discovery_prefix", 32)
         c["discovery_prefix"] = v
-    v = opt_num(patch, "env_interval_s", 10, 300)
+    v = opt_bool(patch, "tls")
     if v is not None:
-        c["env_interval_s"] = v
+        c["tls"] = v
     if opt_bool(patch, "clear_password"):
         c["password"] = ""
     return c
@@ -879,6 +888,9 @@ def apply_env(dev, patch):
     v = opt_bool(patch, "season_on")
     if v is not None:
         c["season_on"] = v
+    v = opt_num(patch, "interval_s", 10, 300)
+    if v is not None:
+        c["interval_s"] = v
     if c["out_src"] == "mqtt" and not c["out_topic"]:
         raise ApiErr(400, "invalid", "out_topic")
     if c["out_src"] == "rest" and not c["out_url"]:
@@ -980,6 +992,27 @@ def build_routes():
             return 200, dev.public_cfg(group)
         route("GET", f"/api/config/{group}", SESSION, NO_BODY)(get_cfg)
         route("PUT", f"/api/config/{group}", SESSION, JSON_BODY)(put_cfg)
+
+    def ca_json(dev):
+        # `public`: this build also trusts the public certification authorities
+        return {"set": dev.ca != "", "bytes": len(dev.ca), "public": True}
+
+    @route("GET", "/api/config/mqtt/ca", SESSION, NO_BODY)
+    def get_ca(dev, req):
+        return 200, ca_json(dev)
+
+    @route("PUT", "/api/config/mqtt/ca", SESSION, JSON_BODY)
+    def put_ca(dev, req):
+        pem = req.json.get("pem")
+        if not isinstance(pem, str):
+            raise ApiErr(400, "invalid", "pem")
+        if len(pem) > CA_MAX:
+            raise ApiErr(400, "length", "pem")
+        if pem and not CA_PEM.match(pem):
+            raise ApiErr(400, "format", "pem")
+        dev.ca = pem
+        dev.log("info", "mqtt ca certificate " + ("stored" if pem else "removed"))
+        return 200, ca_json(dev)
 
     @route("PUT", "/api/auth/password", SESSION, JSON_BODY)
     def password(dev, req):
@@ -1586,7 +1619,7 @@ def parse_args(argv):
     d = Options
     ap.add_argument("--host", default=d.host)
     ap.add_argument("--port", type=int, default=d.port)
-    ap.add_argument("--web-dir", default=d.web_dir, help="output of tools/build_web.py")
+    ap.add_argument("--web-dir", default=d.web_dir, help="output of build_web.py")
     ap.add_argument("--lang", help="build the UI in this language into --web-dir first")
     ap.add_argument("--password", help="admin password (default: random, printed)")
     ap.add_argument("--setup", nargs="?", const="first", choices=["first", "button", "closed"],
@@ -1626,7 +1659,6 @@ def parse_args(argv):
 def main(argv=None):
     ns = parse_args(argv)
     if ns.lang:
-        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
         import build_web
         try:
             build_web.write_outputs(build_web.build(ns.lang), ns.web_dir)
@@ -1635,7 +1667,7 @@ def main(argv=None):
             return 1
     opts = Options(**{k: v for k, v in vars(ns).items() if k != "lang"})
     if not load_assets(opts.web_dir):
-        print(f"error: no web build in {opts.web_dir}; run: python3 tools/build_web.py --lang en "
+        print(f"error: no web build in {opts.web_dir}; run: python3 e4x-modules/tools/build_web.py --lang en "
               f"--out {opts.web_dir}", file=sys.stderr)
         return 1
     httpd, dev = make_server(opts)

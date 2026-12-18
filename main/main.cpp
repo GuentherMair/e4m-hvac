@@ -19,6 +19,8 @@
 #include "e4m/net/start.hpp"
 #include "e4m/ota/start.hpp"
 #include "e4m/outdoor/start.hpp"
+#include "e4m/product.hpp"
+#include "e4m/product_api/start.hpp"
 #include "e4m/sensors/probe.hpp"
 #include "e4m/sensors/start.hpp"
 #include "e4m/settings/settings.hpp"
@@ -121,7 +123,7 @@ void log_banner() {
            mac[3], mac[4], mac[5]);
   ESP_LOGI(kTag, "pins: hvac rx=%d tx=%d, i2c sda=%d scl=%d, led=%d, btn=%d",
            board::kHvacRxPin, board::kHvacTxPin, board::kI2cSdaPin,
-           board::kI2cSclPin, board::kLedPin, board::kButtonPin);
+           board::kI2cSclPin, product::kLedPin, product::kButtonPin);
 
   const esp_partition_t* running = esp_ota_get_running_partition();
   esp_ota_img_states_t state = ESP_OTA_IMG_UNDEFINED;
@@ -201,7 +203,7 @@ bool g_safe_mode = false;  // set once in start_all(), before any handler
 
 void rest_debug(void*, const api::DebugPatch& p) {
   if (p.mqtt_log) g_mqtt_log.store(*p.mqtt_log);
-  if (p.packets) g_packets.store(*p.packets);
+  if (p.trace) g_packets.store(*p.trace);
   if (p.log_level) {
     logbus::set_level(static_cast<logbus::Level>(*p.log_level));
   }
@@ -216,7 +218,7 @@ void mqtt_debug(void*, std::optional<bool> mqtt_log,
   hvac::set_debug_packets(g_packets.load());
   api::DebugPatch mirror;
   mirror.mqtt_log = mqtt_log;
-  mirror.packets = packets;
+  mirror.trace = packets;
   api::mirror_debug(mirror);
 }
 
@@ -268,6 +270,14 @@ void on_sys(void*, int32_t id, const void* data, size_t size) {
   const ConfigGroup group = bus::payload_as<ConfigChanged>(data).group;
   g_dirty_groups.fetch_or(1u << static_cast<unsigned>(group));
   xTaskNotifyGive(g_main_task);
+}
+
+// The status LED shows a missing heat pump link.
+void on_hvac(void*, int32_t id, const void* data, size_t size) {
+  if (static_cast<HvacEvent>(id) == HvacEvent::Link && data != nullptr &&
+      size == sizeof(HvacLink)) {
+    status_led::set_product_link(bus::payload_as<HvacLink>(data).connected);
+  }
 }
 
 void on_sensor(void*, int32_t id, const void* data, size_t size) {
@@ -377,7 +387,8 @@ void start_all() {
 
   g_main_task = xTaskGetCurrentTaskHandle();
   require(bus::subscribe(bus::Base::Sys, &on_sys, nullptr) &&
-              bus::subscribe(bus::Base::Sensor, &on_sensor, nullptr),
+              bus::subscribe(bus::base_of<HvacEvent>(), &on_hvac, nullptr) &&
+              bus::subscribe(bus::base_of<SensorEvent>(), &on_sensor, nullptr),
           "main subscriptions");
 
   // The reset coordinator and the button first: they only need the bus, and
@@ -423,7 +434,8 @@ void start_all() {
     static OtaLog ota_log;
     static api::OtaUpload upload(ota::writer(), ota::state_sink(),
                                  system::clock(), api::system_control(),
-                                 &ota_log, ota::project_name());
+                                 &ota_log, ota::project_name(),
+                                 ota::chip_id());
     static api::BusLogSource<logbus::LogBus> log_source(
         *logs, api::LogGuard{nullptr, &lock_logbus, &unlock_logbus});
 
@@ -437,12 +449,13 @@ void start_all() {
     api_deps.random = &auth::random();
     api_deps.logs = &log_source;
     api_deps.ota = &upload;
+    api_deps.product = &api::product_api(*cfg);
     api_deps.debug.apply = &rest_debug;
     require(api::start(api_deps), "api");
     ota::set_http_serving(true);
 
     if (!g_safe_mode) {
-      mqtt_bridge::Deps mqtt_deps;
+      mqtt_link::Deps mqtt_deps;
       mqtt_deps.settings = cfg;
       mqtt_deps.guard = guard;
       mqtt_deps.debug.apply = &mqtt_debug;
@@ -572,7 +585,7 @@ void log_health(IdleSample& idle) {
 void apply_config_changes() {
   const uint32_t dirty = g_dirty_groups.exchange(0);
   constexpr uint32_t kLedGroups =
-      (1u << static_cast<unsigned>(ConfigGroup::Unit)) |
+      (1u << static_cast<unsigned>(kUnitGroup)) |
       (1u << static_cast<unsigned>(ConfigGroup::Net)) |
       (1u << static_cast<unsigned>(ConfigGroup::Mqtt));
   if ((dirty & kLedGroups) == 0) return;

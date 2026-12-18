@@ -21,7 +21,7 @@
 | Control | big setpoint with +/-, power toggle, mode icon row (auto, dry, cool, fan, heat), fan speed, vane, wide vane, room temperature, env readings (if sensor present), link status dots (HVAC, MQTT, Wi-Fi RSSI), sign out, setup |
 | Setup (menu) | Wi-Fi, MQTT, Unit, Device, Maintenance |
 | Wi-Fi | scan list, password |
-| MQTT | host, port, user, password, base topic, name, discovery on/off |
+| MQTT | host, port, user, password, base topic, name, discovery on/off, TLS, CA certificate (only with TLS on) |
 | Unit | C/F display, min/max setpoint, heat supported, LED on/off |
 | Device | hostname, time server, time zone, 12h/24h time format, admin password change |
 | Maintenance | firmware upload with progress, reboot, factory reset, live log console, debug toggles (MQTT log, MQTT packets) |
@@ -34,8 +34,13 @@ left, its firmware version (`v1.2.3`) on the right.
 
 ## Source layout
 ```
-web/src/index.html  web/src/app.js  web/src/app.css  web/src/icons.svg
-web/i18n/en.json            complete base table (source of truth)
+e4x-modules/web/src/        index.html, core.js, core.css, util.js, icons.svg:
+                            every page and form that all firmwares have
+e4x-modules/web/i18n/       the strings of those, 30 languages
+web/src/product.js          control page, unit and sensor forms, setup menu
+web/src/helpers.js temp.js  pure functions of this firmware (node tests)
+web/src/product.css icons.svg
+web/i18n/en.json            strings of this firmware (source of truth)
 web/i18n/<lang>.json        optional override, same keys, plus _meta
 ```
 Example `_meta`: `{"name":"Deutsch","dir":"ltr"}`; RTL languages use `"rtl"`.
@@ -53,7 +58,9 @@ second stylesheet.
   (`err.auth`, `err.range`, ...) that the SPA maps to table strings. Firmware
   logs and HA discovery names are English only.
 
-## Build (`tools/build_web.py`, Python 3 stdlib only)
+The build joins both parts into one script, style sheet, icon sprite and table.
+
+## Build (`e4x-modules/tools/build_web.py`, Python 3 stdlib only)
 1. Read `platformio.ini` custom option `custom_ui_lang` (default `en`).
 2. Merge: start from `en.json`, overlay `<lang>.json` if lang != en. A missing
    key in an override **fails the build** (full coverage required).
@@ -69,6 +76,6 @@ placeholder-count parity, length limits, deterministic output.
 Top 30 by total speakers: en, zh (Simplified), hi, es, fr, ar, bn, pt, ru, ur,
 id, de, ja, sw, mr, te, tr, ta, vi, ko, it, th, gu, fa, pl, uk, nl, ro, el, he.
 (`he`, `ar`, `ur`, `fa` are RTL.) Translations are machine-generated and
-unreviewed by native speakers; README says so. `tools/check_i18n.py` verifies
+unreviewed by native speakers; README says so. `e4x-modules/tools/check_i18n.py` verifies
 key coverage, placeholder parity, and length limits for all languages; `check.sh`
 also builds the bundle of each language within the size budget.

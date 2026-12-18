@@ -348,11 +348,11 @@ void test_sys_set_debug_toggles() {
   auto r = sys(R"({"debug":{"mqtt_log":true,"packets":false}})");
   TEST_ASSERT_EQUAL(CmdParseError::None, r.error);
   TEST_ASSERT_TRUE(*r.mqtt_log);
-  TEST_ASSERT_FALSE(*r.packets);
+  TEST_ASSERT_FALSE(*r.trace);
   TEST_ASSERT_FALSE(r.reboot);
   r = sys(R"({"debug":{"packets":true}})");
   TEST_ASSERT_FALSE(r.mqtt_log.has_value());
-  TEST_ASSERT_TRUE(*r.packets);
+  TEST_ASSERT_TRUE(*r.trace);
   r = sys(R"({"reboot":true,"debug":{"mqtt_log":true},"x":1})");
   TEST_ASSERT_EQUAL(CmdParseError::None, r.error);
   TEST_ASSERT_TRUE(r.reboot);
@@ -373,7 +373,7 @@ void test_sys_set_one_bad_part_rejects_all_including_reboot() {
     TEST_ASSERT_EQUAL_MESSAGE(CmdParseError::Invalid, r.error, b);
     TEST_ASSERT_FALSE_MESSAGE(r.reboot, b);
     TEST_ASSERT_FALSE_MESSAGE(r.mqtt_log.has_value(), b);
-    TEST_ASSERT_FALSE_MESSAGE(r.packets.has_value(), b);
+    TEST_ASSERT_FALSE_MESSAGE(r.trace.has_value(), b);
   }
 }
 

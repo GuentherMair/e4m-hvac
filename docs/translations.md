@@ -5,59 +5,60 @@ English at build time; the image never contains two languages.
 
 **All translations (everything except `en`) are machine-generated and have NOT
 been reviewed by native speakers.** Treat wording as a first draft. Corrections
-are welcome as edits to `web/i18n/<code>.json`.
+are welcome as edits to `web/i18n/<code>.json` (here or in `e4x-modules`).
 
 ## Select a language
 Set the option in `platformio.ini` and rebuild:
 ```
 custom_ui_lang = de
 ```
-`tools/pio_web.py` merges `web/i18n/en.json` with `web/i18n/<code>.json` at build
-time (a missing key fails the build). Only text strings are language
+Each table has two parts: the shared strings in `e4x-modules/web/i18n/` and the
+ones of this firmware in `web/i18n/`. `e4x-modules/tools/pio_web.py` merges the
+English tables with those of `<code>` at build time (a missing key fails the build). Only text strings are language
 dependent: firmware logs, API error codes and Home Assistant entity names stay
 English. Right-to-left languages set `<html dir="rtl">` and the layout mirrors
 through CSS logical properties.
 
 ## Status
 30 languages by total speakers (English plus 29 translations). All files are
-checked by `tools/check_i18n.py` (key coverage, placeholders, 24-character
+checked by `e4x-modules/tools/check_i18n.py` (key coverage, placeholders, 24-character
 limit, direction) and every language is bundle-built by `tools/check.sh`.
 Size is the gzipped web bundle delta against English (English total
-24054 bytes of the 40960 budget); the firmware image grows by the same order
+25142 bytes of the 40960 budget); the firmware image grows by the same order
 (about 100-200 bytes measured for `ar` and `ja`).
 
 | Code | Language | Dir | Keys | Delta (B) |
 |---|---|---|---|---|
-| `en` | English | ltr | 207 | +0 |
-| `zh` | 简体中文 | ltr | 207 | +499 |
-| `hi` | हिन्दी | ltr | 207 | +797 |
-| `es` | Español | ltr | 207 | +338 |
-| `fr` | Français | ltr | 207 | +330 |
-| `ar` | العربية | rtl | 207 | +614 |
-| `bn` | বাংলা | ltr | 207 | +735 |
-| `pt` | Português | ltr | 207 | +296 |
-| `ru` | Русский | ltr | 207 | +832 |
-| `ur` | اردو | rtl | 207 | +630 |
-| `id` | Bahasa Indonesia | ltr | 207 | +186 |
-| `de` | Deutsch | ltr | 207 | +245 |
-| `ja` | 日本語 | ltr | 207 | +711 |
-| `sw` | Kiswahili | ltr | 207 | +206 |
-| `mr` | मराठी | ltr | 207 | +754 |
-| `te` | తెలుగు | ltr | 207 | +841 |
-| `tr` | Türkçe | ltr | 207 | +304 |
-| `ta` | தமிழ் | ltr | 207 | +739 |
-| `vi` | Tiếng Việt | ltr | 207 | +492 |
-| `ko` | 한국어 | ltr | 207 | +524 |
-| `it` | Italiano | ltr | 207 | +225 |
-| `th` | ไทย | ltr | 207 | +786 |
-| `gu` | ગુજરાતી | ltr | 207 | +736 |
-| `fa` | فارسی | rtl | 207 | +700 |
-| `pl` | Polski | ltr | 207 | +384 |
-| `uk` | Українська | ltr | 207 | +854 |
-| `nl` | Nederlands | ltr | 207 | +208 |
-| `ro` | Română | ltr | 207 | +341 |
-| `el` | Ελληνικά | ltr | 207 | +969 |
-| `he` | עברית | rtl | 207 | +390 |
+| `en` | English | ltr | 212 | +0 |
+| `zh` | 简体中文 | ltr | 212 | +498 |
+| `hi` | हिन्दी | ltr | 212 | +836 |
+| `es` | Español | ltr | 212 | +339 |
+| `fr` | Français | ltr | 212 | +340 |
+| `ar` | العربية | rtl | 212 | +622 |
+| `bn` | বাংলা | ltr | 212 | +762 |
+| `pt` | Português | ltr | 212 | +304 |
+| `ru` | Русский | ltr | 212 | +851 |
+| `ur` | اردو | rtl | 212 | +654 |
+| `id` | Bahasa Indonesia | ltr | 212 | +188 |
+| `de` | Deutsch | ltr | 212 | +258 |
+| `ja` | 日本語 | ltr | 212 | +731 |
+| `sw` | Kiswahili | ltr | 212 | +206 |
+| `mr` | मराठी | ltr | 212 | +780 |
+| `te` | తెలుగు | ltr | 212 | +872 |
+| `tr` | Türkçe | ltr | 212 | +311 |
+| `ta` | தமிழ் | ltr | 212 | +760 |
+| `vi` | Tiếng Việt | ltr | 212 | +497 |
+| `ko` | 한국어 | ltr | 212 | +534 |
+| `it` | Italiano | ltr | 212 | +230 |
+| `th` | ไทย | ltr | 212 | +797 |
+| `gu` | ગુજરાતી | ltr | 212 | +747 |
+| `fa` | فارسی | rtl | 212 | +713 |
+| `pl` | Polski | ltr | 212 | +396 |
+| `uk` | Українська | ltr | 212 | +859 |
+| `nl` | Nederlands | ltr | 212 | +208 |
+| `ro` | Română | ltr | 212 | +333 |
+| `el` | Ελληνικά | ltr | 212 | +1009 |
+| `he` | עברית | rtl | 212 | +393 |
 
 Verified in a browser: Arabic (right-to-left) and Japanese (CJK) against the
 mock device (`tools/mock_server.py --lang <code>`). Other languages are

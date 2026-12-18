@@ -14,7 +14,7 @@
 #include "e4m/cn105/maps.hpp"
 #include "e4m/hvac/ports.hpp"
 #include "e4m/ports.hpp"
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 
 // A fake CN105 heat pump plus the serial wire between it and the host. All
 // timing is derived from the fake clock; nothing here sleeps or threads.

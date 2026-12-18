@@ -6,7 +6,10 @@
 #include <vector>
 
 #include "e4m/api/ports.hpp"
-#include "e4m/api/product_ports.hpp"
+#include "e4m/api/platform_state.hpp"
+#include "e4m/mqtt_link/ca_port.hpp"
+#include "e4m/product_api/ports.hpp"
+#include "e4m/product_api/state.hpp"
 #include "e4m/ports.hpp"
 #include "e4m/system/reboot.hpp"
 
@@ -98,7 +101,7 @@ class ApiFakeDebug final : public api::IDebugControl {
   void apply(const api::DebugPatch& p) override {
     ++apply_calls;
     if (p.mqtt_log) current.mqtt_log = *p.mqtt_log;
-    if (p.packets) current.packets = *p.packets;
+    if (p.trace) current.trace = *p.trace;
     if (p.log_level) current.log_level = *p.log_level;
   }
 };
@@ -148,10 +151,40 @@ class ApiFakeLog final : public api::ILog {
   }
 };
 
-class ApiFakeState final : public api::IStateSource {
+class ApiFakeCa final : public mqtt_link::ICaStore {
  public:
-  api::StateSnapshot snap;
-  api::StateSnapshot snapshot() const override { return snap; }
+  Result result = Result::Ok;
+  std::string stored;
+  unsigned calls = 0;
+  size_t size() const override { return stored.size(); }
+  bool has_public() const override { return false; }
+  Result store(std::string_view pem) override {
+    ++calls;
+    if (result == Result::Ok) stored = std::string(pem);
+    return result;
+  }
+};
+
+// The whole document as the glue writes it: product, then platform.
+struct ApiStateSnapshot : api::ProductState {
+  api::NetSnapshot net;
+  api::SysSnapshot sys;
+};
+
+class ApiFakeState final : public api::IStateWriter,
+                           public api::IStateSource {
+ public:
+  ApiStateSnapshot snap;
+  api::ProductState product() const override { return snap; }
+  void write(json::Writer& w) override {
+    w.begin_object();
+    api::write_product_state(w, snap);
+    w.key("net");
+    api::write_net(w, snap.net);
+    w.key("sys");
+    api::write_sys(w, snap.sys);
+    w.end_object();
+  }
 };
 
 class ApiFakeCommands final : public api::ICommandSink {

@@ -8,13 +8,13 @@
 
 #include "e4m/json/json.hpp"
 #include "e4m/mqtt_bridge/bridge.hpp"
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 #include "fake_clock.hpp"
 #include "mqtt_fake_transport.hpp"
 
 namespace e4m::mqtt_test {
 
-constexpr uint64_t kSec = 1000000ull;
+constexpr uint64_t kSec = 1000000u;
 
 inline const char* kHost = "hvac-a1b2c3";
 inline const char* kBase = "e4m/hvac-a1b2c3";
@@ -26,7 +26,7 @@ struct Rig {
   fakes::MqttFakeSysInfo sys;
   fakes::FakeClock clock;
   mqtt_bridge::MqttConfig cfg;
-  mqtt_bridge::Bridge b{tx, sink, sys};
+  mqtt_bridge::Bridge b{tx, sink, sink, sys};
 
   Rig() {
     cfg.hostname = kHost;

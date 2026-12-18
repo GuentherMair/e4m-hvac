@@ -18,20 +18,9 @@ void tearDown() {}
 
 int main() {
   UNITY_BEGIN();
-  run_guard_tests();
-  run_http_tests();
-  run_lock_tests();
-  run_json_util_tests();
-  run_router_tests();
   run_matrix_tests();
-  run_admission_tests();
-  run_login_tests();
   run_hvac_tests();
   run_config_tests();
-  run_setup_tests();
-  run_system_tests();
-  run_ota_tests();
-  run_sse_tests();
   run_state_tests();
   run_hostile_tests();
   return UNITY_END();

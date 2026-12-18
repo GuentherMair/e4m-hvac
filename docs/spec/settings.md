@@ -38,7 +38,11 @@ with `public_state` off, a version 3 blob with a 24-hour clock.
 | `base_topic` | string | <= 64, no `+ # $`, no leading/trailing `/`, `{host}` expands to the hostname | `e4m/{host}` |
 | `discovery` | bool | | true |
 | `discovery_prefix` | string | <= 32, topic-safe | `homeassistant` |
-| `env_interval_s` | u16 | 15-300 | 30 |
+| `tls` | bool | encrypted connection, certificate always verified | false |
+
+Blob version 2. A version 1 blob loads with `tls` off; the publish interval at
+its end is ignored. The CA certificate is not part of the group: it is a file-like
+record of its own (`e4x-modules/docs/mqtt-tls.md`).
 
 ### `unit`
 | Key | Type | Rule | Default |
@@ -72,6 +76,7 @@ with `public_state` off, a version 3 blob with a 24-hour clock.
 | `wall_factor_pct` | u8 | 50-95 | 70 |
 | `season_on` | bool | date-based fallback, used only with `out_src` `none` | false |
 | `winter_from` / `winter_to` | u8 | months 1-12, inclusive, `from > to` wraps the year | 11 / 3 |
+| `interval_s` | u16 | 10-300, how often the readings are published | 30 |
 
 The demand fields drive the flags (`sensors.md`). A broken order is `cross` on
 the `*_off` field if the patch sent it, else on the `*_on` field. `out_src`
@@ -79,8 +84,9 @@ the `*_off` field if the patch sent it, else on the `*_on` field. `out_src`
 reports it as `invalid`). The outdoor value is in Fahrenheit when
 `unit.display_f` is set, else in Celsius. The URL may carry an API key, so it
 is never logged or published, and GET returns it only to a logged-in session.
-Blob version 3; version 1 and 2 blobs load with the defaults for the new
-fields and are rewritten by the next change.
+Blob version 4; older blobs load with the defaults for the new fields and are
+rewritten by the next change. Version 4 added `interval_s`, which was
+`mqtt.env_interval_s` before; the old value is not taken over (CHANGELOG.md).
 
 ### `auth`
 `salt[16]`, `hash[32]`, `iterations u32`. Absent => first boot / setup mode.
@@ -109,5 +115,5 @@ defaults are used read-only (no downgrade corruption).
 
 ## Additions (goal 2)
 - `net.ntp_server` string, <= 64, default `pool.ntp.org`, empty disables SNTP.
-- `mqtt.env_interval_s` range is **10-300** (default 30) so controllers can
-  ask for faster data; significant changes publish earlier (see `mqtt.md`).
+- `env.interval_s` range is **10-300** (default 30) so controllers can ask for
+  faster data; significant changes publish earlier (see `mqtt.md`).

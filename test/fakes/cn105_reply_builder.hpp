@@ -4,7 +4,7 @@
 
 #include "e4m/cn105/frame.hpp"
 #include "e4m/cn105/maps.hpp"
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 
 // Unit-to-host packets for tests and fake heat pumps. Built from the cn105
 // maps; golden-vector tests pin the byte layout independently.

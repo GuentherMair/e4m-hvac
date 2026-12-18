@@ -6,7 +6,7 @@
 #include "e4m/sensors/demand.hpp"
 #include "e4m/sensors/derived.hpp"
 #include "e4m/sensors/env_sensor.hpp"
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 
 namespace e4m::sensors {
 

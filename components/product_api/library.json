@@ -1,0 +1,15 @@
+{
+  "name": "e4m_product_api",
+  "version": "0.1.0",
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": [
+    {"name": "e4m_json", "version": "*"},
+    {"name": "e4m_settings", "version": "*"},
+    {"name": "e4m_units", "version": "*"}
+  ],
+  "build": {
+    "srcDir": "core",
+    "includeDir": "include"
+  }
+}

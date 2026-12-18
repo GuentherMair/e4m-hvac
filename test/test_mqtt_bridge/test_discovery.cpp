@@ -35,7 +35,7 @@ struct Rig {
     ctx.prefix = "homeassistant";
     ctx.node = "a1b2c3";
     ctx.base = "e4m/hvac-a1b2c3";
-    ctx.device = {"e4m_a1b2c3", "hvac-a1b2c3", kManufacturer, kModel,
+    ctx.device = {"e4m_a1b2c3", "hvac-a1b2c3", product::kManufacturer, product::kModel,
                   "1.0.0"};
   }
 
@@ -126,7 +126,7 @@ void test_worst_case_lengths_still_fit_the_limit() {
   const std::string prefix(kMaxDiscoveryPrefix, 'p');
   r.ctx.base = base;
   r.ctx.prefix = prefix;
-  r.ctx.device = {"e4m_a1b2c3", host, kManufacturer, kModel, fw};
+  r.ctx.device = {"e4m_a1b2c3", host, product::kManufacturer, product::kModel, fw};
   r.pass();
   TEST_ASSERT_EQUAL(kEntityCount, r.tx.published.size());
   size_t biggest = 0;

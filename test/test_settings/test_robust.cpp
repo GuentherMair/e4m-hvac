@@ -2,23 +2,17 @@
 
 #include <cstdint>
 #include <cstring>
-#include <string>
 #include <vector>
 
 #include "e4m/settings/blob.hpp"
-#include "e4m/settings/group_auth.hpp"
 #include "e4m/settings/group_env.hpp"
-#include "e4m/settings/group_mqtt.hpp"
-#include "e4m/settings/group_net.hpp"
 #include "e4m/settings/group_store.hpp"
 #include "e4m/settings/group_unit.hpp"
-#include "e4m/types.hpp"
-#include "settings_fake_sink.hpp"
 #include "settings_fake_store.hpp"
 
+// Damaged `unit` and `env` records; e4x-modules does this for the other groups.
 using namespace e4m::settings;
 using e4m::fakes::FakeStore;
-using e4m::fakes::RecordingSink;
 
 namespace {
 
@@ -106,28 +100,6 @@ void mutated_payloads_never_load_invalid_values(
   TEST_ASSERT_TRUE(accepted > 0);  // the mutations do reach valid values
 }
 
-NetPatch net_patch() {
-  NetPatch p;
-  p.hostname = "kitchen";
-  p.ssid = "wifi";
-  p.psk = "passphrase1";
-  p.ntp_server = "ntp.example.org";
-  return p;
-}
-
-MqttPatch mqtt_patch() {
-  MqttPatch p;
-  p.host = "broker.local";
-  p.port = 8883;
-  p.user = "u";
-  p.password = "p";
-  p.base_topic = "a/{host}";
-  p.discovery = false;
-  p.discovery_prefix = "ha";
-  p.env_interval_s = 60;
-  return p;
-}
-
 UnitPatch unit_patch() {
   UnitPatch p;
   p.display_f = true;
@@ -151,42 +123,15 @@ EnvPatch env_patch() {
   p.humid_rh_on = 30;
   p.humid_rh_off = 45;
   p.demand_dwell_s = 120;
+  p.interval_s = 60;
   return p;
 }
 
-const uint8_t kAuthBytes[20] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
-                                11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
-
 }  // namespace
 
-static void test_every_group_survives_corruption_at_every_byte() {
-  every_flipped_byte_falls_back<NetCodec>(net_patch());
-  every_flipped_byte_falls_back<MqttCodec>(mqtt_patch());
+static void test_unit_and_env_survive_corruption_at_every_byte() {
   every_flipped_byte_falls_back<UnitCodec>(unit_patch());
   every_flipped_byte_falls_back<EnvCodec>(env_patch());
-  every_flipped_byte_falls_back<AuthCodec>(AuthPatch{kAuthBytes, 20});
-}
-
-static void test_mutated_net_payloads() {
-  mutated_payloads_never_load_invalid_values<NetCodec>(
-      net_patch(), [](const NetSettings& v) {
-        return !check_hostname(v.hostname.view()) &&
-               !check_text(v.ssid.view(), kSsidMax) &&
-               !check_psk(v.psk.view()) &&
-               !check_host(v.ntp_server.view(), kHostMax);
-      });
-}
-
-static void test_mutated_mqtt_payloads() {
-  mutated_payloads_never_load_invalid_values<MqttCodec>(
-      mqtt_patch(), [](const MqttSettings& v) {
-        return !check_host(v.host.view(), kHostMax) && v.port >= 1 &&
-               !check_text(v.user.view(), kCredentialMax) &&
-               !check_text(v.password.view(), kCredentialMax) &&
-               !check_base_topic(v.base_topic.view()) &&
-               !check_topic_safe(v.discovery_prefix.view(), kPrefixMax) &&
-               v.env_interval_s >= 10 && v.env_interval_s <= 300;
-      });
 }
 
 static void test_mutated_unit_payloads() {
@@ -209,95 +154,13 @@ static void test_mutated_env_payloads() {
                v.vent_rh_off <= 85 && v.vent_rh_off < v.vent_rh_on &&
                v.humid_rh_on >= 15 && v.humid_rh_on <= 50 &&
                v.humid_rh_off >= 20 && v.humid_rh_off <= 60 &&
-               v.humid_rh_off > v.humid_rh_on && v.demand_dwell_s <= 3600;
+               v.humid_rh_off > v.humid_rh_on && v.demand_dwell_s <= 3600 &&
+               v.interval_s >= 10 && v.interval_s <= 300;
       });
 }
 
-static void test_mutated_auth_payloads() {
-  mutated_payloads_never_load_invalid_values<AuthCodec>(
-      AuthPatch{kAuthBytes, 20},
-      [](const AuthRecord& v) { return v.len >= 1 && v.len <= kAuthMax; });
-}
-
-struct Hostile {
-  std::string in;
-  ErrorCode code;
-};
-
-static void test_hostile_hostnames_are_rejected_by_the_net_group() {
-  const Hostile rows[] = {
-      {"", ErrorCode::Required},
-      {std::string(33, 'a'), ErrorCode::Length},
-      {"UPPER", ErrorCode::Format},
-      {"-lead", ErrorCode::Format},
-      {"trail-", ErrorCode::Format},
-      {"a+b", ErrorCode::Format},
-      {"a#b", ErrorCode::Format},
-      {"$a", ErrorCode::Format},
-      {"caf\xC3\xA9", ErrorCode::Format},
-      {std::string("a\0b", 3), ErrorCode::Format},
-      {"a.b", ErrorCode::Format},
-      {"a b", ErrorCode::Format},
-  };
-  for (const Hostile& h : rows) {
-    NetPatch p;
-    p.hostname = h.in;
-    Errors e;
-    NetCodec::validate(NetCodec::defaults(kRobustCtx), p, e);
-    TEST_ASSERT_EQUAL_UINT(1, e.size());
-    TEST_ASSERT_TRUE(e.has("hostname", h.code));
-  }
-}
-
-static void test_hostile_base_topics_are_rejected_by_the_mqtt_group() {
-  const Hostile rows[] = {
-      {"", ErrorCode::Required},
-      {std::string(65, 'a'), ErrorCode::Length},
-      {"#", ErrorCode::Format},
-      {"a/#", ErrorCode::Format},
-      {"+/x", ErrorCode::Format},
-      {"$SYS/broker", ErrorCode::Format},
-      {"x/\xC3\xA9", ErrorCode::Format},
-      {std::string("x\0y", 3), ErrorCode::Format},
-      {"/lead", ErrorCode::Format},
-      {"trail/", ErrorCode::Format},
-      {"a//b", ErrorCode::Format},
-      {"{host", ErrorCode::Format},
-      {"{host}{host}", ErrorCode::Format},
-      {"with space", ErrorCode::Format},
-  };
-  for (const Hostile& h : rows) {
-    MqttPatch p;
-    p.base_topic = h.in;
-    Errors e;
-    MqttCodec::validate(MqttCodec::defaults(kRobustCtx), p, e);
-    TEST_ASSERT_EQUAL_UINT(1, e.size());
-    TEST_ASSERT_TRUE(e.has("base_topic", h.code));
-  }
-}
-
-static void test_status_names_are_defined() {
-  for (int i = 0; i <= static_cast<int>(LoadStatus::BadPayload); ++i) {
-    TEST_ASSERT_TRUE(std::strcmp(to_string(static_cast<LoadStatus>(i)), "?") !=
-                     0);
-  }
-  for (int i = 0; i <= static_cast<int>(Status::StoreFailed); ++i) {
-    TEST_ASSERT_TRUE(std::strcmp(to_string(static_cast<Status>(i)), "?") != 0);
-  }
-  for (int i = 0; i <= static_cast<int>(ErrorCode::Cross); ++i) {
-    TEST_ASSERT_TRUE(std::strcmp(to_string(static_cast<ErrorCode>(i)), "?") !=
-                     0);
-  }
-}
-
 void run_robust_tests() {
-  RUN_TEST(test_every_group_survives_corruption_at_every_byte);
-  RUN_TEST(test_mutated_net_payloads);
-  RUN_TEST(test_mutated_mqtt_payloads);
+  RUN_TEST(test_unit_and_env_survive_corruption_at_every_byte);
   RUN_TEST(test_mutated_unit_payloads);
   RUN_TEST(test_mutated_env_payloads);
-  RUN_TEST(test_mutated_auth_payloads);
-  RUN_TEST(test_hostile_hostnames_are_rejected_by_the_net_group);
-  RUN_TEST(test_hostile_base_topics_are_rejected_by_the_mqtt_group);
-  RUN_TEST(test_status_names_are_defined);
 }

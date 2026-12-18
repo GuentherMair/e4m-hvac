@@ -40,8 +40,8 @@ no other component, no `platformio.ini`, no `tools/`). Then run
 ## Ownership
 Each brief lists your OWNED paths. You may edit the `CMakeLists.txt` and
 `idf_component.yml` of your owned components (REQUIRES, PRIV_REQUIRES, managed
-components). You may NOT edit shared contracts (`components/app_events/include`
-headers, `types.hpp`, `events.hpp`, `tokens.hpp`, `bus.hpp`),
+components). You may NOT edit the shared modules (`e4x-modules/`, a submodule) or
+the contracts of this firmware (`components/product`),
 `sdkconfig.defaults`, `platformio.ini`, `cmake/`, `main/`, `tools/`, `docs/`.
 If you need an sdkconfig option, add it to `sdkconfig.defaults` IN YOUR COPY to
 test, and list the exact lines in your report; the orchestrator merges them.
@@ -60,7 +60,7 @@ does). Compile and link for the three firmware envs only.
   block the app event loop, the Wi-Fi/lwIP callbacks or the httpd task for
   more than a few ms except inside an explicit worker.
 - Task creation: use stack sizes and priorities from
-  `components/board/include/e4m/rtos.hpp` (add constants there ONLY in your
+  `components/board/include/e4m/product_rtos.hpp` (add constants there ONLY in your
   copy and list them in the report).
 - Check every IDF return code; log failures with `ESP_LOGE` (never secrets).
 - No heap allocation in steady-state loops; allocate at start-up.

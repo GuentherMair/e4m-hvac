@@ -31,15 +31,15 @@ built-in web UI. LAN-only product.
 | MQTT | Redesigned (see `mqtt.md`). Home Assistant discovery included. Legacy topics are NOT preserved. |
 | Web UI | Static gzip single-page app + JSON REST API + SSE live stream. Icon-first, minimal text. |
 | i18n | English is the base. One optional compile-time override language replaces it (never both in the image). |
-| Security | Hardened LAN baseline (see `security.md`). No TLS in v1. |
+| Security | Hardened LAN baseline (see `security.md`). MQTT optionally over TLS, HTTP without. |
 | Sensors | Exactly one env sensor per build. Default BME688 (+BSEC2 IAQ). Opt-in ENV IV (SHT40 + BMP280). BSEC2 excludable. |
 | Settings | NVS only. No filesystem. Assets embedded in the app image. |
 | OTA | Upload via UI/API, A/B slots, automatic rollback. |
-| Reuse | Generic "platform" components are separable from "product" components (HVAC, sensors) so future actuator firmwares can share them (`architecture.md` "Platform and product"). |
+| Reuse | Generic "platform" components are separable from "product" components (HVAC, sensors) and live in their own repository `e4x-modules`, a git submodule of every firmware (`architecture.md` "Platform and product"). |
 | Time | SNTP wall clock (UTC epoch) used only to timestamp published data; the device works without it. |
 | Extras in v1 | mDNS, remote room temperature, live log console, Wi-Fi scan in setup. |
 | Setpoint step | 1 C default; 0.5 C selectable (`unit.step`), effective once the unit reports the extended encoding. |
-| Out of scope | Timers (decode only), iSee control (read-only), function codes, MQTT TLS, HTTPS, multi-board. |
+| Out of scope | Timers (decode only), iSee control (read-only), function codes, HTTPS for the web UI, multi-board. |
 
 ## Hardware (Atom S3 Lite) - pins to be confirmed on the device in phase 3
 | Role | GPIO | Source |

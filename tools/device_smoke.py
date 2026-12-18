@@ -22,29 +22,35 @@ import argparse
 import http.client
 import json
 import os
+import pathlib
 import queue
 import re
 import secrets
 import socket
+import ssl
 import struct
 import sys
 import threading
 import time
 import urllib.parse
 
-import partition_table
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]
+                       / "e4x-modules/tools"))
+
+import partition_table  # noqa: E402
 
 # docs/spec/security.md "Network exposure" and rest-api.md; the same value is
-# kContentSecurityPolicy in components/api/include/e4m/api/http_glue.hpp.
+# kContentSecurityPolicy in
+# e4x-modules/components/api/include/e4m/api/http_glue.hpp.
 EXPECTED_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
                 "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 DOCUMENT_HEADERS = (("Content-Security-Policy", EXPECTED_CSP), ("X-Frame-Options", "DENY"),
                     ("Referrer-Policy", "no-referrer"), ("X-Content-Type-Options", "nosniff"))
-SESSION_GET = ("/api/state", "/api/events", "/api/config/net", "/api/config/mqtt", "/api/config/unit",
-               "/api/config/env", "/api/log")
+SESSION_GET = ("/api/state", "/api/events", "/api/config/net", "/api/config/mqtt", "/api/config/mqtt/ca",
+               "/api/config/unit", "/api/config/env", "/api/log")
 SESSION_WRITE = (("POST", "/api/logout"), ("POST", "/api/hvac"), ("POST", "/api/hvac/remote_temp"),
-                 ("PUT", "/api/config/net"), ("PUT", "/api/config/mqtt"), ("PUT", "/api/config/unit"),
-                 ("PUT", "/api/config/env"), ("PUT", "/api/auth/password"), ("PUT", "/api/debug"),
+                 ("PUT", "/api/config/net"), ("PUT", "/api/config/mqtt"), ("PUT", "/api/config/mqtt/ca"),
+                 ("PUT", "/api/config/unit"), ("PUT", "/api/config/env"), ("PUT", "/api/auth/password"), ("PUT", "/api/debug"),
                  ("POST", "/api/ota"), ("POST", "/api/reboot"), ("POST", "/api/factory-reset"))
 STATE_KEYS = {"hvac": {"link", "stale"}, "limits": {"min", "max", "step", "heat", "extended", "display_f"},
               "env": {"present"}, "net": {"mqtt", "ap"}, "sys": {"fw", "uptime_s", "heap_free", "setup", "ota"}}
@@ -685,7 +691,8 @@ class Smoke:
 
     def mqtt_client(self):
         host, _, port = self.a.broker.partition(":")
-        c = MqttClient(host, int(port or 1883), "e4m-smoke-" + secrets.token_hex(3), self.a.timeout)
+        port = int(port or (8883 if self.a.broker_ca else 1883))
+        c = MqttClient(host, port, "e4m-smoke-" + secrets.token_hex(3), self.a.timeout, self.a.broker_ca)
         c.connect(self.a.broker_user, self.a.broker_password)
         return c
 
@@ -865,8 +872,11 @@ def _str(s):
 
 
 class MqttClient:
-    def __init__(self, host, port, client_id, timeout=5.0):
+    def __init__(self, host, port, client_id, timeout=5.0, ca=None):
         self.sock = socket.create_connection((host, port), timeout=timeout)
+        if ca:  # the same checks as on the device: the CA and the name
+            ctx = ssl.create_default_context(cafile=ca)
+            self.sock = ctx.wrap_socket(self.sock, server_hostname=host)
         self.client_id, self.pid, self.buf, self.timeout = client_id, 0, b"", timeout
         self.messages = []
 
@@ -982,6 +992,7 @@ def parse_args(argv):
     ap.add_argument("--url", required=True, help="http://host[:port] of the device")
     ap.add_argument("--password", help="admin password (session checks are skipped without it)")
     ap.add_argument("--broker", help="host[:port] of the MQTT broker the device uses (enables the MQTT checks)")
+    ap.add_argument("--broker-ca", metavar="FILE", help="PEM file of the CA: connect with TLS (port 8883)")
     ap.add_argument("--broker-user")
     ap.add_argument("--broker-password")
     ap.add_argument("--ap-mode", action="store_true", help="the device is in setup mode on its AP: setup checks only")

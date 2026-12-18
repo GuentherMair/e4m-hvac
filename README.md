@@ -28,7 +28,8 @@ such as fresh-air units or humidifiers can follow over MQTT.
 - **Ventilate and humidify flags**: hysteresis plus a hold time (15 minutes by
   default), so the devices that follow a flag don't switch on and off rapidly.
 - **MQTT with Home Assistant discovery**: retained JSON state, commands with a
-  result message, 23 entities that appear in Home Assistant automatically.
+  result message, 23 entities that appear in Home Assistant automatically. The
+  connection can be encrypted (TLS).
 - **Web UI**: made for phones, dark or light theme, live updates (also of
   changes made over MQTT or with the remote), in one of 30 languages chosen at
   build time.
@@ -37,8 +38,8 @@ such as fresh-air units or humidifiers can follow over MQTT.
 - **No default password**: you set the admin password during first setup,
   which is only possible within 10 minutes of power-on or after a button press.
 
-> **Warning:** HTTP and MQTT are not encrypted. Keep the unit on a network you
-> trust.
+> **Warning:** The web UI (HTTP) is not encrypted, and MQTT only if you switch
+> TLS on. Keep the unit on a network you trust.
 
 ### Default flag thresholds
 
@@ -121,6 +122,12 @@ You need:
 - Internet access for the first build: PlatformIO downloads ESP-IDF, and the
   build downloads Bosch's BME68x driver and BSEC2 library
 
+The parts shared with other firmwares are a git submodule. Get it once:
+
+```bash
+git submodule update --init
+```
+
 ```bash
 pio run -e atoms3
 pio run -e atoms3 -t upload --upload-port <PORT>
@@ -163,7 +170,10 @@ To run all host and web tests and build the three environments above, run
 5. The unit joins your network. Open `http://<HOSTNAME>.local` and sign in with
    the admin password.
 6. Under Setup → MQTT, enter your broker. The base topic defaults to
-   `e4m/<HOSTNAME>`, and Home Assistant discovery is on.
+   `e4m/<HOSTNAME>`, and Home Assistant discovery is on. For an encrypted
+   connection switch on TLS and, if your broker's certificate comes from your
+   own CA, paste or upload that CA certificate on the same page. Enter the
+   broker by a name (or IP address) that its certificate contains.
 
 `<XXXXXX>` is the end of the MAC address; `<HOSTNAME>` is the device name you
 chose (default `hvac-<XXXXXX>` in lower case).
@@ -218,6 +228,7 @@ lose up to 4 hours of it.
 
 - `docs/README.md`: index of the design specs (`docs/spec/`) and of the notes
   on the legacy firmware
+- `e4x-modules/docs/`: the shared modules, MQTT over TLS
 - `CHANGELOG.md`: changes per release
 
 ## Licence

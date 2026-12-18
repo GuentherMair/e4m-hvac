@@ -6,11 +6,11 @@ hardware, test-first. Hardware time is for glue only.
 ## Pyramid
 | Level | Where | What |
 |---|---|---|
-| 1. Unit | `pio test -e native` (Unity), one suite per `components/<n>/core` | pure logic: codec, state machines, validators, formatters, schedulers |
+| 1. Unit | `pio test -e native` (Unity), one suite per `components/<n>/core`; the shared modules have their own in `e4x-modules/test` | pure logic: codec, state machines, validators, formatters, schedulers |
 | 2. Integration (host) | native, fakes from `test/fakes/` | `hvac` + `cn105` + fake CN105 unit; `api` + `settings` + `auth`; `mqtt_bridge` + fake transport; `net` + fake Wi-Fi |
 | 3. Build matrix | `tools/check.sh` | all PlatformIO envs compile; image size, heap budget, warnings-as-errors |
 | 4. Device smoke | `tools/device_smoke.py` (agents flash + monitor) | boot log, AP/portal, REST auth, SSE, MQTT with a local broker, button, OTA + rollback |
-| 5. Web build | Python `unittest` | `tools/build_web.py` merge/limits/determinism |
+| 5. Web build | Python `unittest` | `e4x-modules/test/web` on this project, `test/web` for the product part |
 
 ## Rules
 - TDD: write the failing test first (`/tdd`), then the code. A bug fix starts
@@ -23,7 +23,7 @@ hardware, test-first. Hardware time is for glue only.
   checksums) plus property tests: encode(decode(x)) round-trips; the decoder
   survives random garbage, truncated frames and byte-at-a-time delivery without
   crashing or mis-framing.
-- Fake CN105 unit (`test/fakes/fake_cn105_unit.hpp`): answers connect, info
+- Fake CN105 unit (`test/fakes/hvac_fake_unit.hpp`): answers connect, info
   requests, set packets; can inject delay, drop, corrupt checksum, garbage, and
   a mid-stream disconnect.
 - Each legacy defect in `docs/issues.md` has either a named regression test or
@@ -36,17 +36,21 @@ hardware, test-first. Hardware time is for glue only.
 ## Layout
 ```
 test/<component>/test_<topic>.cpp     Unity suites
-test/fakes/                           clock, uart, store, i2c, crypto, mqtt
-test/web/                             python unittest for build_web
+test/fakes/                           uart, heat pump, i2c sensors, mqtt
+test/web/                             python unittest and node, product part
+e4x-modules/test/                     shared components; their own check.sh
 ```
 `pio test -e native` must run all suites in < 60 s on a laptop.
 
 ## `tools/check.sh` (single entry point, exits non-zero on any failure)
-1. `pio test -e native`
-2. `python3 -m unittest discover test/web`
-3. `pio run -e atoms3 -e atoms3-nobsec -e atoms3-env4`
-4. size/heap budget report vs `architecture.md`
-5. (when languages exist) build smoke for each language
+It runs `e4x-modules/tools/project_check.sh` for the three environments:
+1. layers and event bus subscriber capacity
+2. `pio test -e native`
+3. the web blob, read back by the shared C++ reader
+4. every language: key check and bundle build
+5. `e4x-modules/test/web` on this project, then `test/web`
+6. `pio run -e atoms3 -e atoms3-nobsec -e atoms3-env4`
+7. OTA header check of the built images, image size vs OTA slot
 
 ## Device smoke checklist (`tools/device_smoke.py`)
 Run: `python3 tools/device_smoke.py --url http://<device> --password <admin> [--broker host[:port]] [--ap-mode]`
@@ -70,6 +74,7 @@ Status: **T** named regression test, **D** fixed by design without a dedicated
 test (test gap), **N** not applicable by design, **G** gap. Evidence is
 `suite/file::test`, where `S/F` is `test/test_S/test_F.cpp` and `web/F` is
 `test/web/F`. All host cases pass; without `E4M_WEB_BLOB` one is skipped.
+Suites and files of the shared components are under `e4x-modules/` now.
 
 | ID | Defect (legacy) | St | Evidence |
 |---|---|---|---|
@@ -96,7 +101,7 @@ test (test gap), **N** not applicable by design, **G** gap. Evidence is
 | H-21 | 32-bit `millis()` wrap in timers | D | 64-bit us `IClock` (`app_events/include/e4m/ports.hpp`); wrap tests exist only for uptime, mqtt, ota, button, reboot; hvac, net, sensors never run near 2^32 ms (`FakeClock` starts at 0) |
 | H-22 | CONNACK refusal stops MQTT for good | D | `mqtt_bridge/src/mqtt_glue.cpp` (esp-mqtt auto-reconnect 5 s, refusal logged in `MQTT_EVENT_ERROR`) |
 | H-23 | CN105 parser stack overflow for N > 22 | T | cn105/decoder::test_oversize_boundaries; cn105/decoder::test_oversize_then_valid_frame |
-| H-24 | secrets logged and echoed, MQTT plain TCP | T | logbus/redact::test_table_redaction; api/config::test_net_put_sets_values_and_hides_the_psk (TLS out of scope, decisions.md) |
+| H-24 | secrets logged and echoed, MQTT plain TCP | T | logbus/redact::test_table_redaction; api/config::test_net_put_sets_values_and_hides_the_psk (MQTT TLS is optional, security.md) |
 | H-25 | config read without NUL, parse result unchecked | T | json/property::test_reader_never_reads_past_exact_size_input; settings/engine::test_crc_corruption_at_every_byte_falls_back_to_defaults |
 | H-26 | `temperature` a truncated string, mixed rounding | T | mqtt_bridge/payloads::test_hvac_state_golden_matches_the_spec_example; mqtt_bridge/payloads::test_hvac_state_omits_nan_and_formats_half_degrees |
 | H-27 | `wideVane` published, `widevane` accepted | T | mqtt_bridge/state::test_every_token_goes_out_and_comes_back_in |
@@ -130,10 +135,10 @@ test (test gap), **N** not applicable by design, **G** gap. Evidence is
 | W-10 | `/cc` bad temperature: no reply | T | api/hvac::test_whole_body_rejected_on_any_invalid_value |
 | W-11 | enum values not whitelisted | T | api/hvac::test_whole_body_rejected_on_any_invalid_value; mqtt_bridge/commands::test_invalid_tokens_reject_the_whole_message |
 | W-12 | Fahrenheit page unusable, setpoints drift | T | web/temp.test.js 'in F every press changes the shown value', 'legacy drift cases keep their setpoint through F' |
-| W-13 | HEAT option hidden, unit flips from HEAT to AUTO | D | `web/src/app.js` (HEAT button stays visible while active, per-control patch); server rule tested under H-20; no DOM test |
+| W-13 | HEAT option hidden, unit flips from HEAT to AUTO | D | `web/src` / `e4x-modules/web/src` (HEAT button stays visible while active, per-control patch); server rule tested under H-20; no DOM test |
 | W-14 | restart inside the web task before the reply leaves | T | api/system::test_reboot_replies_first_then_restarts; system/reboot::test_request_never_acts_synchronously |
-| W-15 | double form submit | D | `web/src/app.js` (one `submit` listener, button disabled on submit); no DOM test |
-| W-16 | portal page gives no feedback | D | `web/src/app.js` setup view; only the API flow is tested (web/test_mock_server.py::SetupMode::test_first_boot_flow) |
+| W-15 | double form submit | D | `web/src` / `e4x-modules/web/src` (one `submit` listener, button disabled on submit); no DOM test |
+| W-16 | portal page gives no feedback | D | `web/src` / `e4x-modules/web/src` setup view; only the API flow is tested (web/test_mock_server.py::SetupMode::test_first_boot_flow) |
 | W-17 | SPIFFS format without remount, unchecked writes | T | api/config::test_store_failure_is_a_500_not_a_lie (`settings/src/settings_idf.cpp` init_nvs erases and re-inits) |
 | W-18 | unbounded wait for an IP | T | net/state::test_connect_timeout_after_association_means_no_ip |
 | W-19 | setup AP key is the login password | T | net/naming::test_setup_ap_password_is_full_mac_lowercase_hex |
@@ -174,7 +179,7 @@ test (test gap), **N** not applicable by design, **G** gap. Evidence is
 | P-11 | language chosen by unquoted preprocessor macro | T | web/test_i18n.py::IniLang::test_default_is_en; web/test_i18n.py::Loading::test_language_code_is_not_a_path |
 | P-12 | unused declarations | N | not ported (mDNS and remote temperature are real features now: W-29, H-31) |
 | P-13 | `PROGMEM` constants defined in headers | N | Arduino idiom; C++17 `constexpr`, pins in `board.hpp` |
-| P-14 | malformed `CONFIG_ASYNC_TCP_RUNNING_CORE` | N | AsyncTCP not used; task cores in `board/include/e4m/rtos.hpp` |
+| P-14 | malformed `CONFIG_ASYNC_TCP_RUNNING_CORE` | N | AsyncTCP not used; task cores in `board/include/e4m/product_rtos.hpp`, `e4m/rtos.hpp` |
 | P-15 | global `String`s shared between tasks | D | = H-39 |
 | P-16 | unbounded IP wait | T | = W-18 |
 | P-17 | SPIFFS rewritten in place, power cut corrupts | T | settings/engine::test_torn_write_is_detected_on_next_boot_and_memory_stays_valid; settings/blob::test_open_detects_truncation_and_extension |
@@ -219,7 +224,7 @@ test (test gap), **N** not applicable by design, **G** gap. Evidence is
 ### Other findings
 - `tools/device_smoke.py` (pyramid level 4, "Device smoke checklist") does not exist; every device-only check above has no automation. Only `main/selftest.cpp` (settings persistence, reset) runs on hardware.
 - The firmware serves no `Content-Security-Policy`, `X-Frame-Options` or `Referrer-Policy` (`api/src/http_server.cpp` sets only `Cache-Control` and `nosniff`), while `tools/mock_server.py` serves all three and `web/test_mock_server.py` asserts them: mock and firmware drift. Low (W-08 advice; the XSS class itself is closed by tests). Response headers are asserted only against the mock.
-- Accepted residual risks, listed in `security.md` "Accepted residual risks": no TLS for MQTT or HTTP (H-24, W-09), no signed images (W-03), setup AP key derivable from beacons and a power cycle re-opening the 10 min first-boot window (W-20).
+- Accepted residual risks, listed in `security.md` "Accepted residual risks": no TLS for HTTP, optional for MQTT (H-24, W-09), no signed images (W-03), setup AP key derivable from beacons and a power cycle re-opening the 10 min first-boot window (W-20).
 
 ## Correction (phase 3 scaffold): suite directory names
 PlatformIO 6.1 only treats directories named `test_*` as suites (and falls

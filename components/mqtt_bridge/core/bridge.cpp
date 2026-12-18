@@ -7,12 +7,12 @@
 #include "e4m/mqtt_bridge/product_commands.hpp"
 #include "e4m/mqtt_bridge/product_payloads.hpp"
 #include "e4m/outdoor/temperature.hpp"
+#include "e4m/tokens.hpp"
 
 namespace e4m::mqtt_bridge {
 namespace {
 
 constexpr uint64_t kMicro = 1000000ull;
-constexpr size_t kMaxLogLine = 256;
 
 // A topic to subscribe to: no wildcards or `$`, no control characters, no
 // empty level, and never one of ours (that would feed our output back in).
@@ -41,20 +41,10 @@ bool same_settings(const HvacSettings& a, const HvacSettings& b) {
 }
 
 bool same_features(const EntityFeatures& a, const EntityFeatures& b) {
-  return a.discovery == b.discovery && a.heat_supported == b.heat_supported &&
+  return a.heat_supported == b.heat_supported &&
          a.min_c == b.min_c && a.max_c == b.max_c && a.step == b.step &&
          a.sensor_kind == b.sensor_kind && a.bsec2 == b.bsec2 &&
          a.altitude_set == b.altitude_set;
-}
-
-bool hex6(std::string_view s) {
-  if (s.size() != 6) return false;
-  for (char c : s) {
-    const bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
-                    (c >= 'A' && c <= 'F');
-    if (!ok) return false;
-  }
-  return true;
 }
 
 int64_t floor_div(int64_t a, int64_t b) {
@@ -73,44 +63,17 @@ bool moved(float now_v, float then_v, double thr) {
 
 }  // namespace
 
-Bridge::Bridge(ITransport& tx, ICommandSink& sink, ISysInfo& sys)
-    : tx_(tx), sink_(sink), sys_(sys) {}
-
 // ---- configuration ---------------------------------------------------------
 
 ConfigStatus Bridge::configure(const MqttConfig& cfg) {
   Topics t;
-  const TopicError te = t.build(cfg.base_topic_template, cfg.hostname);
-  if (te == TopicError::BadHostname) return ConfigStatus::BadHostname;
-  if (te != TopicError::None) return ConfigStatus::BadBaseTopic;
-  if (!hex6(cfg.node_id)) return ConfigStatus::BadNodeId;
-
-  ConfigStatus status = ConfigStatus::Ok;
-  const bool prefix_ok =
-      check_topic_path(cfg.discovery_prefix, kMaxDiscoveryPrefix) ==
-      TopicError::None;
-  if (!prefix_ok) status = ConfigStatus::BadDiscoveryPrefix;
+  ConfigStatus status =
+      check(cfg, t.build(cfg.base_topic_template, cfg.hostname));
+  if (fatal(status)) return status;
 
   const EntityFeatures old_features = features_;
-  const FixedText<kMaxHostname> old_host = hostname_;
-  const FixedText<6> old_node = node_;
-  const FixedText<32> old_fw = fw_;
-  const FixedText<kMaxDiscoveryPrefix> old_prefix = prefix_;
   const FixedText<kMaxOutdoorTopic> old_out = out_topic_;
-  const bool was_valid = valid_;
-  const bool base_changed =
-      was_valid && (topics_.base.view() != t.base.view() ||
-                    old_host.view() != cfg.hostname);
-
   topics_ = t;
-  hostname_.assign(cfg.hostname);
-  node_.assign(cfg.node_id);
-  device_id_.assign("e4m_");
-  device_id_.append(cfg.node_id);
-  fw_.assign(cfg.fw_version.substr(0, 32));
-  prefix_.assign(prefix_ok ? cfg.discovery_prefix : std::string_view());
-
-  features_.discovery = cfg.discovery && prefix_ok;
   features_.heat_supported = cfg.heat_supported;
   features_.min_c = std::min(cfg.min_c, cfg.max_c);
   features_.max_c = std::max(cfg.min_c, cfg.max_c);
@@ -120,293 +83,73 @@ ConfigStatus Bridge::configure(const MqttConfig& cfg) {
   features_.bsec2 = cfg.bsec2;
   features_.altitude_set = cfg.altitude_m.has_value();
   altitude_m_ = cfg.altitude_m;
-  env_interval_s_ = std::clamp<uint16_t>(cfg.env_interval_s,
-                                         kEnvIntervalMinS, kEnvIntervalMaxS);
-  env_interval_.set_period(env_interval_s_ * kMicro);
-  configure_outdoor(cfg, status);
-  valid_ = true;
-
-  if (base_changed && connected_) reconnect_required_ = true;
+  env_interval_.set_period(
+      std::clamp<uint16_t>(cfg.env_interval_s, kEnvIntervalMinS,
+                           kEnvIntervalMaxS) *
+      kMicro);
+  configure_outdoor(cfg, t.base.view(), status);
   // Only a topic to listen to needs the broker to be told again.
-  if (was_valid && connected_ && !out_topic_.view().empty() &&
-      old_out.view() != out_topic_.view()) {
-    reconnect_required_ = true;
-  }
-  if (was_valid && old_prefix.view() != prefix_.view()) disc_.forget();
-  const bool discovery_changed =
-      !was_valid || !same_features(old_features, features_) ||
-      old_host.view() != hostname_.view() || old_node.view() != node_.view() ||
-      old_fw.view() != fw_.view() || old_prefix.view() != prefix_.view();
-  if (discovery_changed && !reconnect_required_) restart_discovery();
+  const bool moved =
+      !out_topic_.empty() && old_out.view() != out_topic_.view();
+  commit(cfg, t, moved, !same_features(old_features, features_));
+  features_.discovery = discovery_on();
   return status;
 }
 
-void Bridge::configure_outdoor(const MqttConfig& cfg, ConfigStatus& status) {
+void Bridge::configure_outdoor(const MqttConfig& cfg, std::string_view base,
+                               ConfigStatus& status) {
   out_topic_.clear();
   out_path_.clear();
   out_fahrenheit_ = cfg.out_fahrenheit;
   if (cfg.out_topic.empty()) return;
-  if (!outdoor_topic_ok(cfg.out_topic, topics_.base.view())) {
-    if (status == ConfigStatus::Ok) status = ConfigStatus::BadOutdoorTopic;
+  if (!outdoor_topic_ok(cfg.out_topic, base)) {
+    if (status == ConfigStatus::Ok) status = ConfigStatus::BadForeignTopic;
     return;
   }
   if (!out_path_.assign(cfg.out_path)) {
-    if (status == ConfigStatus::Ok) status = ConfigStatus::BadOutdoorPath;
+    if (status == ConfigStatus::Ok) status = ConfigStatus::BadForeignPath;
     return;
   }
   out_topic_.assign(cfg.out_topic);
 }
 
-Lwt Bridge::lwt() const {
-  Lwt l;
-  l.topic = topics_.availability.view();
-  l.payload = kOffline;
-  return l;
-}
-
-DiscoveryContext Bridge::discovery_context() const {
-  DiscoveryContext c;
-  c.prefix = prefix_.view();
-  c.node = node_.view();
-  c.base = topics_.base.view();
-  c.device = {device_id_.view(), hostname_.view(), kManufacturer, kModel,
-              fw_.view()};
-  return c;
-}
-
-void Bridge::restart_discovery() {
-  if (connected_ && (phase_ == Phase::Discovery || phase_ == Phase::Running)) {
-    disc_.start();
-  }
-}
-
-// ---- lifecycle -------------------------------------------------------------
-
-void Bridge::reset_transient() {
-  result_head_ = 0;
-  result_count_ = 0;
-  pending_id_count_ = 0;
-  disc_.cancel();
-  env_avail_pub_ = EnvAvail::Unknown;
-  have_env_pub_ = false;
-  loss_pending_ = false;
-  reading_new_ = false;
-  state_immediate_ = false;
-  state_slow_ = false;
-  sys_dirty_ = false;
-  coalesce_.reset();
-  heartbeat_.reset();
-  env_gap_.reset();
-  env_interval_.reset();
-  sys_pub_.reset();
-  fail_until_ = 0;
-  sub_index_ = 0;
-}
-
-void Bridge::on_rebooting() { rebooting_ = true; }
-
-void Bridge::on_reboot_cancelled() {
-  if (!rebooting_) return;
-  rebooting_ = false;
-  offline_sent_ = false;
-  if (connected_) {
-    reset_transient();
-    phase_ = Phase::Online;
-  }
-}
-
-void Bridge::on_link(bool connected) {
-  reset_transient();
-  if (connected && valid_) {
-    connected_ = true;
-    phase_ = Phase::Online;
-  } else {
-    connected_ = false;
-    phase_ = Phase::Idle;
-    reconnect_required_ = false;
-  }
-}
-
-void Bridge::note_failure(uint64_t now) {
-  ++stats_.publish_failures;
-  fail_until_ = now + kRetryGapUs;
-}
-
-bool Bridge::send(const Topic& topic, std::string_view payload, uint8_t qos,
-                  bool retain, uint64_t now) {
-  if (!tx_.publish(topic.view(), payload, qos, retain)) {
-    note_failure(now);
-    return false;
-  }
-  fail_until_ = 0;
-  return true;
-}
-
-void Bridge::begin_running() {
-  phase_ = Phase::Running;
-  state_immediate_ = true;
-  sys_dirty_ = true;
-  if (have_reading_ && sensor_present_) {
-    reading_new_ = true;
-    have_env_pub_ = false;
-  } else if (sensor_known_ && !sensor_present_) {
-    loss_pending_ = true;
-  }
-}
-
-DiscoverySequencer::Step Bridge::run_discovery(uint64_t now) {
-  const ProductCatalog cat(features_);
-  const DiscoveryContext ctx = discovery_context();
-  const auto step = disc_.step(tx_, cat, ctx, scratch_.data(), scratch_.size());
-  stats_.build_failures = disc_.build_failures();
-  if (step == DiscoverySequencer::Step::Failed) {
-    note_failure(now);
-  } else if (step != DiscoverySequencer::Step::Idle) {
-    fail_until_ = 0;
-  }
-  return step;
-}
-
-void Bridge::tick(uint64_t now) {
-  if (!valid_ || !connected_) return;
-  if (rebooting_) {
-    if (!offline_sent_ &&
-        send(topics_.availability, kOffline, 1, true, now)) {
-      offline_sent_ = true;
-    }
-    return;
-  }
-  if (reconnect_required_) return;
-
-  if (phase_ == Phase::Online) {
-    if (!send(topics_.availability, kOnline, 1, true, now)) return;
-    phase_ = Phase::Subscribe;
-    sub_index_ = 0;
-  }
-  if (phase_ == Phase::Subscribe) {
-    const std::string_view subs[kSubCount] = {
-        topics_.hvac_set.view(), topics_.hvac_remote_temp.view(),
-        topics_.sys_set.view(), out_topic_.view()};
-    const size_t total = out_topic_.view().empty() ? kSubCount - 1 : kSubCount;
-    while (sub_index_ < total) {
-      if (!tx_.subscribe(subs[sub_index_], 1)) {
-        note_failure(now);
-        return;
-      }
-      ++sub_index_;
-    }
-    disc_.start();
-    phase_ = Phase::Discovery;
-  }
-  if (phase_ == Phase::Discovery) {
-    const auto step = run_discovery(now);
-    if (step == DiscoverySequencer::Step::Sent ||
-        step == DiscoverySequencer::Step::Failed) {
-      return;
-    }
-    begin_running();
-  }
-
-  if (disc_.active() &&
-      run_discovery(now) == DiscoverySequencer::Step::Failed) {
-    return;
-  }
-  if (!send_results(now)) return;
-  if (hvac_state_due(now) && !send_hvac_state(now)) return;
-  if (!send_env(now)) return;
-  if ((sys_dirty_ || sys_pub_.ready(now)) && !send_sys_state(now)) return;
-}
-
 // ---- inbound ---------------------------------------------------------------
 
-uint32_t Bridge::next_cmd_id() {
-  return kMqttCmdIdBase + (cmd_counter_++ & 0x7FFFFFFFu);
+size_t Bridge::commands(Sub* out) const {
+  out[0] = Sub{topics_.hvac_set.view(), 1};
+  out[1] = Sub{topics_.hvac_remote_temp.view(), 1};
+  return 2;
 }
 
-void Bridge::remember_id(uint32_t id) {
-  if (pending_id_count_ == kPendingIdCap) {
-    std::copy(pending_ids_.begin() + 1, pending_ids_.end(),
-              pending_ids_.begin());
-    --pending_id_count_;
+void Bridge::on_command(size_t index, std::string_view payload) {
+  if (index == 0) {
+    handle_hvac_set(payload);
+  } else {
+    handle_remote_temp(payload);
   }
-  pending_ids_[pending_id_count_++] = id;
 }
 
-bool Bridge::forget_id(uint32_t id) {
-  for (size_t i = 0; i < pending_id_count_; ++i) {
-    if (pending_ids_[i] != id) continue;
-    std::copy(pending_ids_.begin() + i + 1,
-              pending_ids_.begin() + pending_id_count_,
-              pending_ids_.begin() + i);
-    --pending_id_count_;
-    return true;
-  }
-  return false;
+std::string_view Bridge::result_topic() const {
+  return topics_.hvac_result.view();
 }
 
-void Bridge::queue_result(uint32_t id, ErrCode err) {
-  if (result_count_ == kResultCap) {
-    result_head_ = (result_head_ + 1) % kResultCap;
-    --result_count_;
-    ++stats_.results_dropped;
-  }
-  results_[(result_head_ + result_count_) % kResultCap] = {id, err};
-  ++result_count_;
-}
-
-void Bridge::log_line(std::string_view line) {
-  if (!dbg_log_ || !connected_ || phase_ != Phase::Running) return;
-  tx_.publish(topics_.debug_log.view(), line.substr(0, kMaxLogLine), 0, false);
-}
-
-void Bridge::on_message(std::string_view topic, std::string_view payload,
-                        bool retained) {
-  if (!valid_ || !connected_ || rebooting_) return;
-  if (retained) {
-    ++stats_.retained_ignored;
-    return;
-  }
-  const bool is_set = topic == topics_.hvac_set.view();
-  const bool is_remote = topic == topics_.hvac_remote_temp.view();
-  const bool is_sys = topic == topics_.sys_set.view();
-  const bool is_outdoor =
-      !out_topic_.view().empty() && topic == out_topic_.view();
-  if (!is_set && !is_remote && !is_sys && !is_outdoor) {
-    ++stats_.unknown_topic;
-    return;
-  }
-  if (payload.size() > kMaxCommandBytes) {
-    ++stats_.oversize_dropped;
-    return;
-  }
-  if (is_set) handle_hvac_set(payload);
-  if (is_remote) handle_remote_temp(payload);
-  if (is_sys) handle_sys_set(payload);
-  if (is_outdoor) handle_outdoor(payload);
-}
-
-uint32_t Bridge::take_oversize_notice(uint64_t now_us) {
-  const uint32_t fresh = stats_.oversize_dropped - oversize_noticed_;
-  if (fresh == 0 || !oversize_notice_.ready(now_us)) return 0;
-  oversize_noticed_ = stats_.oversize_dropped;
-  oversize_notice_.mark(now_us);
-  return fresh;
+size_t Bridge::foreign(Sub* out) const {
+  if (out_topic_.empty()) return 0;
+  out[0] = Sub{out_topic_.view(), 1};
+  return 1;
 }
 
 void Bridge::handle_hvac_set(std::string_view payload) {
   const HvacSetParse p = parse_hvac_set(payload);
-  const uint32_t id = next_cmd_id();
   if (p.error != CmdParseError::None) {
     ++stats_.hvac_set_rejected;
-    queue_result(id, p.error == CmdParseError::Json ? ErrCode::Json
-                                                    : ErrCode::Invalid);
-    log_line(p.error == CmdParseError::Json ? "hvac/set rejected: json"
-                                            : "hvac/set rejected: invalid");
+    const bool json = p.error == CmdParseError::Json;
+    reject_command(json ? "json" : "invalid");
+    log_line(json ? "hvac/set rejected: json" : "hvac/set rejected: invalid");
     return;
   }
-  remember_id(id);
   ++stats_.hvac_set_accepted;
-  sink_.submit_hvac(HvacSetCmd{id, CmdOrigin::Mqtt, p.patch});
+  sink_.submit_hvac(HvacSetCmd{accept_command(), CmdOrigin::Mqtt, p.patch});
 }
 
 void Bridge::handle_remote_temp(std::string_view payload) {
@@ -415,7 +158,7 @@ void Bridge::handle_remote_temp(std::string_view payload) {
     ++stats_.remote_temp_rejected;
     // `range` is answered as REST does; other rejects are only counted.
     if (p.error == CmdParseError::Range) {
-      queue_result(next_cmd_id(), ErrCode::Range);
+      reject_command("range");
     }
     log_line("hvac/remote_temp rejected");
     return;
@@ -424,7 +167,16 @@ void Bridge::handle_remote_temp(std::string_view payload) {
   sink_.submit_remote_temp(RemoteTempCmd{CmdOrigin::Mqtt, p.clear, p.value_c});
 }
 
-void Bridge::handle_outdoor(std::string_view payload) {
+// An outdoor temperature. A retained one may be hours old: ignored.
+void Bridge::on_foreign(size_t, std::string_view payload, bool retained) {
+  if (retained) {
+    ++stats_.retained_ignored;
+    return;
+  }
+  if (payload.size() > kMaxCommandBytes) {
+    ++stats_.oversize_dropped;
+    return;
+  }
   const outdoor::Parse p = outdoor::parse_temperature(
       payload, out_path_.view(), out_fahrenheit_);
   if (p.error != outdoor::ParseError::None) {
@@ -439,65 +191,51 @@ void Bridge::handle_outdoor(std::string_view payload) {
   sink_.submit_outdoor_temp(OutdoorTempCmd{OutdoorSource::Mqtt, p.value_c});
 }
 
-void Bridge::handle_sys_set(std::string_view payload) {
-  const SysSetParse p = parse_sys_set(payload);
-  if (p.error != CmdParseError::None) {
-    ++stats_.sys_set_rejected;
-    log_line("sys/set rejected");
-    return;
-  }
-  ++stats_.sys_set_accepted;
-  if (p.mqtt_log || p.packets) {
-    if (p.mqtt_log) dbg_log_ = *p.mqtt_log;
-    if (p.packets) dbg_packets_ = *p.packets;
-    sink_.set_debug(p.mqtt_log, p.packets);
-  }
-  if (p.reboot) sink_.request_reboot();
-}
-
 void Bridge::on_hvac_result(const HvacCmdResult& r) {
-  if (!forget_id(r.cmd_id) || !connected_) return;
-  ErrCode err = ErrCode::None;
-  if (r.result != CmdResult::Applied) {
-    switch (r.reason) {
-      case CmdReason::Range: err = ErrCode::Range; break;
-      case CmdReason::Unsupported: err = ErrCode::Unsupported; break;
-      case CmdReason::Link: err = ErrCode::Link; break;
-      case CmdReason::Timeout: err = ErrCode::Timeout; break;
-      case CmdReason::Mismatch: err = ErrCode::Mismatch; break;
-      case CmdReason::Busy: err = ErrCode::Busy; break;
-      case CmdReason::Invalid:
-      case CmdReason::None: err = ErrCode::Invalid; break;
-    }
-  }
-  queue_result(r.cmd_id, err);
+  const std::string_view why = to_token(r.reason);
+  finish_command(r.cmd_id, r.result == CmdResult::Applied,
+                 why.empty() ? std::string_view("invalid") : why);
 }
 
-bool Bridge::send_results(uint64_t now) {
-  while (result_count_ > 0) {
-    const PendingResult pr = results_[result_head_];
-    std::string_view token;
-    switch (pr.err) {
-      case ErrCode::None: break;
-      case ErrCode::Json: token = "json"; break;
-      case ErrCode::Invalid: token = "invalid"; break;
-      case ErrCode::Range: token = "range"; break;
-      case ErrCode::Unsupported: token = "unsupported"; break;
-      case ErrCode::Link: token = "link"; break;
-      case ErrCode::Timeout: token = "timeout"; break;
-      case ErrCode::Mismatch: token = "mismatch"; break;
-      case ErrCode::Busy: token = "busy"; break;
-    }
-    json::Writer w(scratch_.data(), kMaxStatePayload + 1);
-    if (write_result(w, {pr.id, pr.err == ErrCode::None, token})) {
-      if (!send(topics_.hvac_result, w.view(), 1, false, now)) return false;
-    } else {
-      ++stats_.build_failures;
-    }
-    result_head_ = (result_head_ + 1) % kResultCap;
-    --result_count_;
+// ---- lifecycle -------------------------------------------------------------
+
+void Bridge::reset_product() {
+  env_avail_pub_ = EnvAvail::Unknown;
+  have_env_pub_ = false;
+  loss_pending_ = false;
+  reading_new_ = false;
+  state_immediate_ = false;
+  state_slow_ = false;
+  coalesce_.reset();
+  heartbeat_.reset();
+  env_gap_.reset();
+  env_interval_.reset();
+}
+
+void Bridge::begin_product() {
+  state_immediate_ = true;
+  if (have_reading_ && sensor_present_) {
+    reading_new_ = true;
+    have_env_pub_ = false;
+  } else if (sensor_known_ && !sensor_present_) {
+    loss_pending_ = true;
   }
-  return true;
+}
+
+bool Bridge::send_product(uint64_t now) {
+  if (hvac_state_due(now) && !send_hvac_state(now)) return false;
+  return send_env(now);
+}
+
+uint64_t Bridge::product_due_us() const {
+  if (loss_pending_ || state_immediate_ ||
+      env_avail_pub_ != env_avail_wanted()) {
+    return 0;
+  }
+  uint64_t t = heartbeat_.ready_at();
+  if (state_slow_) t = std::min(t, coalesce_.ready_at());
+  if (reading_new_ && sensor_present_) t = std::min(t, env_due_us());
+  return t;
 }
 
 // ---- hvac state ------------------------------------------------------------
@@ -537,13 +275,11 @@ bool Bridge::hvac_state_due(uint64_t now) const {
 }
 
 bool Bridge::send_hvac_state(uint64_t now) {
-  json::Writer w(scratch_.data(), kMaxStatePayload + 1);
   const HvacStateView v{hvac_link_, have_settings_ ? &settings_ : nullptr,
                         have_status_ ? &status_ : nullptr};
-  const bool built = write_hvac_state(w, v);
-  if (!built) {
-    ++stats_.build_failures;  // cannot happen within 512 B; never spin on it
-  } else if (!send(topics_.hvac_state, w.view(), 0, true, now)) {
+  if (!send_doc(topics_.hvac_state, now, [&](json::Writer& w) {
+        return write_hvac_state(w, v);
+      })) {
     return false;
   }
   state_immediate_ = false;
@@ -551,6 +287,10 @@ bool Bridge::send_hvac_state(uint64_t now) {
   coalesce_.mark(now);
   heartbeat_.mark(now);
   return true;
+}
+
+void Bridge::on_hvac_packet(const HvacPacket& p) {
+  trace([&](json::Writer& w) { return write_packet(w, p); });
 }
 
 // ---- environment -----------------------------------------------------------
@@ -643,13 +383,12 @@ bool Bridge::send_env_availability(uint64_t now) {
 
 bool Bridge::send_env(uint64_t now) {
   if (loss_pending_) {
-    json::Writer w(scratch_.data(), kMaxStatePayload + 1);
-    if (write_env_loss(w, env_seq_ + 1, features_.has_iaq())) {
-      if (!send(topics_.env_state, w.view(), 0, true, now)) return false;
-      ++env_seq_;
-    } else {
-      ++stats_.build_failures;
+    if (!send_doc(topics_.env_state, now, [&](json::Writer& w) {
+          return write_env_loss(w, env_seq_ + 1, features_.has_iaq());
+        })) {
+      return false;
     }
+    ++env_seq_;
     loss_pending_ = false;
     have_env_pub_ = false;
   }
@@ -667,13 +406,11 @@ bool Bridge::send_env(uint64_t now) {
     in.ts = *epoch_anchor_s_ +
             floor_div(delta_us, static_cast<int64_t>(kMicro));
   }
-  json::Writer w(scratch_.data(), kMaxStatePayload + 1);
-  if (!write_env_state(w, in)) {
-    ++stats_.build_failures;
-    reading_new_ = false;
-    return true;
+  if (!send_doc(topics_.env_state, now, [&](json::Writer& w) {
+        return write_env_state(w, in);
+      })) {
+    return false;
   }
-  if (!send(topics_.env_state, w.view(), 0, true, now)) return false;
   ++env_seq_;
   env_pub_ = reading_;
   have_env_pub_ = true;
@@ -681,81 +418,6 @@ bool Bridge::send_env(uint64_t now) {
   env_gap_.mark(now);
   env_interval_.mark(now);
   return true;
-}
-
-// ---- system ----------------------------------------------------------------
-
-void Bridge::on_net_up(uint32_t ip4, int8_t rssi) {
-  if (!ip4_ || *ip4_ != ip4) sys_dirty_ = true;
-  ip4_ = ip4;
-  rssi_ = rssi;
-}
-
-void Bridge::on_net_down() {
-  ip4_.reset();
-  rssi_.reset();
-}
-
-void Bridge::on_rssi(int8_t rssi) { rssi_ = rssi; }
-
-bool Bridge::send_sys_state(uint64_t now) {
-  const SysInfo si = sys_.read();
-  SysStateView v;
-  v.fw = fw_.view();
-  v.ip4 = ip4_;
-  if (rssi_) v.rssi = *rssi_;
-  v.uptime_s = now / kMicro;
-  v.heap_free = si.heap_free;
-  v.reset = si.reset.substr(0, 24);
-  json::Writer w(scratch_.data(), kMaxStatePayload + 1);
-  if (!write_sys_state(w, v)) {
-    ++stats_.build_failures;
-  } else if (!send(topics_.sys_state, w.view(), 0, true, now)) {
-    return false;
-  }
-  sys_dirty_ = false;
-  sys_pub_.mark(now);
-  return true;
-}
-
-// ---- debug streams ---------------------------------------------------------
-
-void Bridge::set_debug_flags(bool mqtt_log, bool packets) {
-  dbg_log_ = mqtt_log;
-  dbg_packets_ = packets;
-}
-
-void Bridge::on_debug_log(std::string_view line) {
-  log_line(line);
-}
-
-void Bridge::on_hvac_packet(const HvacPacket& p) {
-  if (!dbg_packets_ || !connected_ || phase_ != Phase::Running) return;
-  json::Writer w(scratch_.data(), kMaxStatePayload + 1);
-  if (!write_packet(w, p)) return;
-  tx_.publish(topics_.debug_packets.view(), w.view(), 0, false);
-}
-
-// ---- scheduling ------------------------------------------------------------
-
-uint64_t Bridge::next_due_us() const {
-  if (!valid_ || !connected_) return UINT64_MAX;
-  if (rebooting_) return offline_sent_ ? UINT64_MAX : fail_until_;
-  if (reconnect_required_) return UINT64_MAX;
-  if (phase_ != Phase::Running) return fail_until_;
-  uint64_t t = UINT64_MAX;
-  auto want = [&t, this](uint64_t when) {
-    t = std::min(t, std::max(when, fail_until_));
-  };
-  if (disc_.active() || results_pending() || loss_pending_ ||
-      state_immediate_ || sys_dirty_ || env_avail_pub_ != env_avail_wanted()) {
-    want(0);
-  }
-  if (state_slow_) want(coalesce_.ready_at());
-  want(heartbeat_.ready_at());
-  want(sys_pub_.ready_at());
-  if (reading_new_ && sensor_present_) want(env_due_us());
-  return t;
 }
 
 }  // namespace e4m::mqtt_bridge

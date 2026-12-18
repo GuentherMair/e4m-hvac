@@ -30,7 +30,7 @@ void test_default_template_expands_host() {
   TEST_ASSERT_EQUAL_STRING("e4m/hvac-a1b2c3/sys/set", t.sys_set.c_str());
   TEST_ASSERT_EQUAL_STRING("e4m/hvac-a1b2c3/debug/log", t.debug_log.c_str());
   TEST_ASSERT_EQUAL_STRING("e4m/hvac-a1b2c3/debug/packets",
-                           t.debug_packets.c_str());
+                           t.debug_trace.c_str());
 }
 
 void test_placeholder_forms() {
@@ -128,8 +128,8 @@ void test_longest_base_still_fits_every_topic() {
   TEST_ASSERT_EQUAL(TopicError::None, t.build(tmpl, host));
   TEST_ASSERT_EQUAL(58 + 32, t.base.size());
   TEST_ASSERT_EQUAL_STRING((t.base.view().data()), t.base.c_str());
-  TEST_ASSERT_FALSE(t.debug_packets.empty());
-  TEST_ASSERT_TRUE(t.debug_packets.size() < kMaxTopic);
+  TEST_ASSERT_FALSE(t.debug_trace.empty());
+  TEST_ASSERT_TRUE(t.debug_trace.size() < kMaxTopic);
 }
 
 void test_hostname_rules() {

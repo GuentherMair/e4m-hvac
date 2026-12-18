@@ -7,7 +7,7 @@
 
 #include "e4m/sensors/bmp280.hpp"
 #include "e4m/sensors/ports.hpp"
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 #include "sensors_fake_i2c.hpp"
 #include "suites.hpp"
 

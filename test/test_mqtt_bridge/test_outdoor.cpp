@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "e4m/events.hpp"
+#include "e4m/product_events.hpp"
 #include "e4m/mqtt_bridge/bridge.hpp"
 #include "mqtt_rig.hpp"
 #include "mqtt_suites.hpp"
@@ -194,7 +194,7 @@ void test_a_topic_inside_the_base_topic_is_refused() {
   for (const std::string& t : inside) {
     Rig r;
     r.cfg.out_topic = t;
-    TEST_ASSERT_EQUAL(ConfigStatus::BadOutdoorTopic, r.b.configure(r.cfg));
+    TEST_ASSERT_EQUAL(ConfigStatus::BadForeignTopic, r.b.configure(r.cfg));
     TEST_ASSERT_TRUE(r.b.valid());
     r.connect(true);
     TEST_ASSERT_EQUAL(3, r.tx.subscribed.size());
@@ -214,7 +214,7 @@ void test_malformed_topics_are_refused() {
   for (const std::string& t : bad) {
     Rig r;
     r.cfg.out_topic = t;
-    TEST_ASSERT_EQUAL_MESSAGE(ConfigStatus::BadOutdoorTopic,
+    TEST_ASSERT_EQUAL_MESSAGE(ConfigStatus::BadForeignTopic,
                               r.b.configure(r.cfg), t.c_str());
     r.connect(true);
     TEST_ASSERT_EQUAL(3, r.tx.subscribed.size());
@@ -233,7 +233,7 @@ void test_malformed_topics_are_refused() {
 void test_a_refused_topic_is_dropped_not_kept() {
   OutRig r;
   r.cfg.out_topic = "a/+";
-  TEST_ASSERT_EQUAL(ConfigStatus::BadOutdoorTopic, r.b.configure(r.cfg));
+  TEST_ASSERT_EQUAL(ConfigStatus::BadForeignTopic, r.b.configure(r.cfg));
   r.connect(true);
   TEST_ASSERT_EQUAL(3, r.tx.subscribed.size());  // not the previous one
 }
@@ -242,7 +242,7 @@ void test_an_overlong_path_means_no_value_is_taken() {
   const std::string too_long(33, 'a');
   OutRig r;
   r.cfg.out_path = too_long;
-  TEST_ASSERT_EQUAL(ConfigStatus::BadOutdoorPath, r.b.configure(r.cfg));
+  TEST_ASSERT_EQUAL(ConfigStatus::BadForeignPath, r.b.configure(r.cfg));
   r.connect();
   r.out(R"({"temperature":4})");
   TEST_ASSERT_EQUAL(0, r.sink.outdoor.size());

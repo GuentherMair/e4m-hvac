@@ -7,7 +7,7 @@
 #include "e4m/sensors/derived.hpp"
 #include "e4m/sensors/env4.hpp"
 #include "e4m/sensors/scheduler.hpp"
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 #include "fake_clock.hpp"
 #include "sensors_fake_env.hpp"
 #include "sensors_fake_env4_chips.hpp"

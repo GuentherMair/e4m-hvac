@@ -145,7 +145,7 @@ EnvReading full_reading() {
   r.valid_iaq = true;
   r.ventilate = 0;
   r.humidify = 0;
-  r.at_us = 3600ull * 1000000ull;
+  r.at_us = 3600u * 1000000u;
   return r;
 }
 

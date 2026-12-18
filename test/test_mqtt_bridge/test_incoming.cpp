@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "e4m/events.hpp"
+#include "e4m/product_events.hpp"
 #include "e4m/json/json.hpp"
 #include "e4m/mqtt_bridge/bridge.hpp"
 #include "e4m/mqtt_bridge/product_commands.hpp"
@@ -409,11 +409,11 @@ void test_sys_set_debug_toggles_reach_the_sink_and_the_mirror() {
   TEST_ASSERT_TRUE(*r.sink.debug[0].mqtt_log);
   TEST_ASSERT_FALSE(*r.sink.debug[0].packets);
   TEST_ASSERT_TRUE(r.b.debug_mqtt_log());
-  TEST_ASSERT_FALSE(r.b.debug_packets());
+  TEST_ASSERT_FALSE(r.b.debug_trace());
   r.msg("sys/set", R"({"debug":{"packets":true}})");
   TEST_ASSERT_FALSE(r.sink.debug[1].mqtt_log.has_value());
   TEST_ASSERT_TRUE(r.b.debug_mqtt_log());  // unchanged
-  TEST_ASSERT_TRUE(r.b.debug_packets());
+  TEST_ASSERT_TRUE(r.b.debug_trace());
   TEST_ASSERT_EQUAL(0, r.sink.reboots);
 }
 
@@ -424,7 +424,7 @@ void test_sys_set_with_a_bad_part_does_nothing_at_all() {
   r.msg("sys/set", R"({"reboot":true,"debug":1})");
   TEST_ASSERT_EQUAL(0, r.sink.reboots);
   TEST_ASSERT_EQUAL(0, r.sink.debug.size());
-  TEST_ASSERT_FALSE(r.b.debug_packets());
+  TEST_ASSERT_FALSE(r.b.debug_trace());
 }
 
 void test_sys_set_combines_debug_and_reboot() {
@@ -459,7 +459,7 @@ void test_unconfigured_or_invalid_bridge_ignores_everything() {
   fakes::MqttFakeTransport tx;
   fakes::MqttFakeSink sink;
   fakes::MqttFakeSysInfo sys;
-  Bridge b(tx, sink, sys);
+  Bridge b(tx, sink, sink, sys);
   b.on_message("e4m/x/hvac/set", R"({"power":"on"})", false);
   b.on_message("e4m/x/sys/set", R"({"reboot":true})", false);
   b.on_link(true);

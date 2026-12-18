@@ -39,6 +39,7 @@ admin record changed while the key was derived. Codes are stable and
 | POST | `/api/hvac` | session | patch `{power?,mode?,setpoint?,fan?,vane?,wide_vane?}` -> `202 {"id":n}`; outcome arrives on SSE `cmd` |
 | POST | `/api/hvac/remote_temp` | session | `{"temp":21.5}` or `{"temp":null}` |
 | GET | `/api/config/{net,mqtt,unit,env}` | session | group values, secrets as `*_set` |
+| GET, PUT | `/api/config/mqtt/ca` | session | CA certificate of the broker: PUT `{"pem":"..."}` (empty removes it), answer `{"set","bytes","public"}`; never read back. `public`: this build also trusts the public authorities |
 | PUT | `/api/config/{group}` | session | patch (settings.md semantics) -> 200 with new values, or 400 with `field` |
 | PUT | `/api/auth/password` | session | `{current, new}` -> 204 (invalidates other sessions) |
 | GET | `/api/wifi/scan` | setup | up to 20 `{ssid,rssi,secure}`; rate-limited |

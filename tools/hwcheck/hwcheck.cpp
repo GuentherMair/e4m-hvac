@@ -7,6 +7,7 @@
 #include "driver/rmt_encoder.h"
 #include "driver/rmt_tx.h"
 #include "e4m/board.hpp"
+#include "e4m/product.hpp"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
@@ -88,7 +89,7 @@ void scan_i2c() {
 // WS2812 at 10 MHz ticks: 0 = 0.3/0.9 us, 1 = 0.9/0.3 us, wire order GRB.
 void blink_led() {
   rmt_tx_channel_config_t tx_cfg = {};
-  tx_cfg.gpio_num = static_cast<gpio_num_t>(e4m::board::kLedPin);
+  tx_cfg.gpio_num = static_cast<gpio_num_t>(e4m::product::kLedPin);
   tx_cfg.clk_src = RMT_CLK_SRC_DEFAULT;
   tx_cfg.resolution_hz = 10 * 1000 * 1000;
   tx_cfg.mem_block_symbols = 64;
@@ -124,7 +125,7 @@ void blink_led() {
   rmt_transmit_config_t tx = {};
   for (int round = 0; round < 3; ++round) {
     for (const Colour& c : colours) {
-      ESP_LOGI(kTag, "led gpio %d -> %s", e4m::board::kLedPin, c.name);
+      ESP_LOGI(kTag, "led gpio %d -> %s", e4m::product::kLedPin, c.name);
       ESP_ERROR_CHECK(rmt_transmit(chan, enc, c.grb, sizeof(c.grb), &tx));
       ESP_ERROR_CHECK(rmt_tx_wait_all_done(chan, 200));
       delay_ms(1000);
@@ -146,7 +147,7 @@ extern "C" void app_main() {
     return;
   }
   report_chip();
-  report_gpio("button", e4m::board::kButtonPin);
+  report_gpio("button", e4m::product::kButtonPin);
   report_gpio("sda", e4m::board::kI2cSdaPin);
   report_gpio("scl", e4m::board::kI2cSclPin);
   report_gpio("hvac_rx", e4m::board::kHvacRxPin);

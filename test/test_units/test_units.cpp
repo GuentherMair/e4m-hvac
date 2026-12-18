@@ -5,7 +5,7 @@
 #include <limits>
 #include <optional>
 
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 #include "e4m/units/convert.hpp"
 
 using namespace e4m;

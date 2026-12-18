@@ -7,7 +7,7 @@
 #include "e4m/cn105/encode.hpp"
 #include "e4m/cn105/frame.hpp"
 #include "e4m/cn105/maps.hpp"
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 #include "helpers.hpp"
 #include "suites.hpp"
 

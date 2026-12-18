@@ -1,0 +1,3 @@
+[submodule "e4x-modules"]
+	path = e4x-modules
+	url = ../e4x-modules.git

@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "e4m/events.hpp"
+#include "e4m/product_events.hpp"
 #include "e4m/json/json.hpp"
 #include "e4m/mqtt_bridge/bridge.hpp"
 #include "mqtt_rig.hpp"
@@ -532,7 +532,7 @@ void test_unconfigured_bridge_with_a_bad_first_config_stays_inert() {
   fakes::MqttFakeTransport tx;
   fakes::MqttFakeSink sink;
   fakes::MqttFakeSysInfo sys;
-  Bridge b(tx, sink, sys);
+  Bridge b(tx, sink, sink, sys);
   MqttConfig cfg;
   cfg.hostname = "ok";
   cfg.node_id = "000000";
@@ -541,7 +541,7 @@ void test_unconfigured_bridge_with_a_bad_first_config_stays_inert() {
   TEST_ASSERT_FALSE(b.valid());
   b.on_link(true);
   b.tick(1);
-  b.tick(10000000000ull);
+  b.tick(10000000000u);
   TEST_ASSERT_TRUE(tx.ops.empty());
   TEST_ASSERT_EQUAL(UINT64_MAX, b.next_due_us());
 }
@@ -921,9 +921,9 @@ std::string run_sequence(uint64_t start) {
 void test_publish_timeline_is_identical_across_clock_boundaries() {
   const std::string base = run_sequence(0);
   TEST_ASSERT_TRUE(base.find("offline") != std::string::npos);
-  const uint64_t ms32 = (1ull << 32) * 1000ull;
+  const uint64_t ms32 = (uint64_t{1} << 32) * 1000u;
   for (uint64_t start : {ms32 - 3 * kSec, ms32 - 60 * kSec, ms32 - 100 * kSec,
-                         (1ull << 63) - 3 * kSec, (1ull << 63) - 70 * kSec}) {
+                         (uint64_t{1} << 63) - 3 * kSec, (uint64_t{1} << 63) - 70 * kSec}) {
     TEST_ASSERT_EQUAL_STRING(base.c_str(), run_sequence(start).c_str());
   }
 }

@@ -4,11 +4,13 @@
 #include <cstdint>
 #include <string_view>
 
-#include "e4m/mqtt_bridge/engine_discovery.hpp"
-#include "e4m/types.hpp"
+#include "e4m/mqtt_link/discovery.hpp"
+#include "e4m/product_events.hpp"
 
 // Product part: the Home Assistant entity list of docs/spec/mqtt.md.
 namespace e4m::mqtt_bridge {
+
+using namespace mqtt_link;
 
 enum class Entity : uint8_t {
   Climate,
@@ -38,9 +40,6 @@ enum class Entity : uint8_t {
 };
 constexpr size_t kEntityCount = static_cast<size_t>(Entity::Count);
 static_assert(kEntityCount <= kMaxEntities);
-
-constexpr std::string_view kManufacturer = "e4m-hvac";
-constexpr std::string_view kModel = "Atom S3 Lite";
 
 struct EntityFeatures {
   bool discovery = false;

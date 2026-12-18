@@ -1,8 +1,9 @@
 # Target design: MQTT
 
-Redesigned contract (legacy: `docs/mqtt-legacy.md`, not preserved). Pure
-`mqtt_bridge/core` builds topics and payloads and parses commands; glue wraps
-`esp-mqtt` behind `ITransport` (`publish`, `subscribe`, callbacks).
+Redesigned contract (legacy: `docs/mqtt-legacy.md`, not preserved). The
+shared `mqtt_link` owns the connection, the life cycle, discovery and the
+`sys/*` and `debug/*` topics; `mqtt_bridge` here adds the heat pump and sensor
+topics, payloads, commands and entities.
 
 ## Conventions
 - Base topic `B` = `mqtt.base_topic` (default `e4m/{host}`, `{host}` = hostname).
@@ -10,6 +11,8 @@ Redesigned contract (legacy: `docs/mqtt-legacy.md`, not preserved). Pure
   booleans, enums are lower-case tokens. Temperatures in C.
 - Client id = hostname. Keepalive 30 s. Clean session. Commands QoS 1, state
   QoS 0 retained, availability QoS 1 retained.
+- Transport: TCP, or TLS with `mqtt.tls` (`e4x-modules/docs/mqtt-tls.md`). The
+  broker's certificate and name are always verified.
 - Max payload we publish: 3 KB (discovery; the climate document alone needs
   more than 2 KB with the longest base topic, hostname and prefix) / 512 B
   (state). Max command we accept: 512 B, longer is dropped and counted; the
@@ -210,7 +213,7 @@ Treat it as a public, versioned API.
 Rules:
 - Fields the build or sensor cannot provide are **omitted** (never null, NaN or
   a 0 placeholder). Estimated values are only published once valid.
-- Cadence: every `mqtt.env_interval_s` (default 30 s, min 10 s) and immediately
+- Cadence: every `env.interval_s` (default 30 s, min 10 s) and immediately
   on a significant change (deadband: T 0.2 C, RH 1 %, pressure 50 Pa, IAQ 10,
   gas 10 %; any change of `ventilate` or `humidify`), with a minimum gap of 5 s
   between publishes. QoS 0, retained.
@@ -221,7 +224,7 @@ Rules:
   "iaq":false}}` (`"iaq"` only on IAQ builds) and set `B/env/availability` to
   `offline`.
 - Consumers must require `B/availability == online` AND
-  `B/env/availability == online` AND data age <= 3 x `env_interval_s`
+  `B/env/availability == online` AND data age <= 3 x `env.interval_s`
   (measured with their own receive time; `ts` is informational). Anything else
   is "unknown": fall back to a safe default, never to the last value forever.
 - Not our job (documented guidance for consumers): minimum actuator on/off

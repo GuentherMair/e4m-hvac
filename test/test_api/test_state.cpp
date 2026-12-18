@@ -5,14 +5,26 @@
 #include <string>
 
 #include "api_suites.hpp"
-#include "e4m/api/product_state.hpp"
+#include "e4m/product_api/state.hpp"
 #include "e4m/tokens.hpp"
+#include "api_fake_ports.hpp"
 #include "fake_clock.hpp"
 
 using namespace e4m;
 using namespace e4m::api;
 
 namespace {
+
+using StateSnapshot = fakes::ApiStateSnapshot;
+
+std::optional<std::string_view> state_json(const StateSnapshot& s, char* buf,
+                                           size_t cap) {
+  fakes::ApiFakeState writer;
+  writer.snap = s;
+  json::Writer w(buf, cap);
+  writer.write(w);
+  return w.finish();
+}
 
 StateSnapshot example() {
   StateSnapshot s;
@@ -426,39 +438,6 @@ void test_buffer_too_small_gives_nullopt() {
   TEST_ASSERT_FALSE(state_json(s, nullptr, 0).has_value());
 }
 
-void test_cmd_events() {
-  struct C {
-    CmdResult r;
-    CmdReason why;
-    const char* json;
-  };
-  const C cases[] = {
-      {CmdResult::Applied, CmdReason::None, "{\"id\":7,\"ok\":true}"},
-      {CmdResult::Rejected, CmdReason::Range,
-       "{\"id\":7,\"ok\":false,\"error\":\"range\"}"},
-      {CmdResult::Rejected, CmdReason::Unsupported,
-       "{\"id\":7,\"ok\":false,\"error\":\"unsupported\"}"},
-      {CmdResult::Rejected, CmdReason::Invalid,
-       "{\"id\":7,\"ok\":false,\"error\":\"invalid\"}"},
-      {CmdResult::Failed, CmdReason::Link,
-       "{\"id\":7,\"ok\":false,\"error\":\"link\"}"},
-      {CmdResult::Failed, CmdReason::Timeout,
-       "{\"id\":7,\"ok\":false,\"error\":\"timeout\"}"},
-      {CmdResult::Failed, CmdReason::Mismatch,
-       "{\"id\":7,\"ok\":false,\"error\":\"mismatch\"}"},
-      {CmdResult::Failed, CmdReason::None,
-       "{\"id\":7,\"ok\":false,\"error\":\"failed\"}"},
-  };
-  for (const C& c : cases) {
-    fakes::FakeClock clk;
-    SseHub hub(clk);
-    const SseOpen a = hub.open();
-    TEST_ASSERT_TRUE(publish_cmd(hub, 7, c.r, c.why));
-    const std::string want = std::string("event: cmd\ndata: ") + c.json + "\n\n";
-    TEST_ASSERT_EQUAL_STRING(want.c_str(), std::string(hub.front(a.id)).c_str());
-  }
-}
-
 void test_hvac_env_state_events() {
   fakes::FakeClock clk;
   SseHub hub(clk);
@@ -466,7 +445,9 @@ void test_hvac_env_state_events() {
   const StateSnapshot s = example();
   TEST_ASSERT_TRUE(publish_hvac(hub, s.hvac));
   TEST_ASSERT_TRUE(publish_env(hub, s.env));
-  TEST_ASSERT_TRUE(publish_state(hub, s));
+  fakes::ApiFakeState writer;
+  writer.snap = s;
+  TEST_ASSERT_TRUE(publish_state(hub, writer));
   const std::string h(hub.front(a.id));
   hub.pop(a.id);
   TEST_ASSERT_TRUE(h.rfind("event: hvac\ndata: {\"link\":true,\"stale\":false,", 0) == 0);
@@ -478,31 +459,6 @@ void test_hvac_env_state_events() {
   const std::string st(hub.front(a.id));
   TEST_ASSERT_EQUAL_STRING((std::string("event: state\ndata: ") + kGolden + "\n\n").c_str(),
                            st.c_str());
-}
-
-void test_open_stream_sends_the_state_first() {
-  fakes::FakeClock clk;
-  SseHub hub(clk);
-  const StateSnapshot s = example();
-  const SseOpen a = open_stream(hub, s);
-  TEST_ASSERT_TRUE(a.id != 0);
-  TEST_ASSERT_EQUAL_UINT(1, hub.pending(a.id));
-  TEST_ASSERT_EQUAL_STRING((std::string("event: state\ndata: ") + kGolden + "\n\n").c_str(),
-                           std::string(hub.front(a.id)).c_str());
-  // Later events follow it.
-  hub.publish("hvac", "{}");
-  TEST_ASSERT_EQUAL_UINT(2, hub.pending(a.id));
-  // Three more streams: the first one is evicted and reported.
-  open_stream(hub, s);
-  open_stream(hub, s);
-  const SseOpen d = open_stream(hub, s);
-  TEST_ASSERT_EQUAL_UINT(a.id, d.evicted);
-  TEST_ASSERT_FALSE(hub.is_open(a.id));
-  TEST_ASSERT_EQUAL_UINT(1, hub.pending(d.id));
-}
-
-void test_sse_retry_preamble() {
-  TEST_ASSERT_TRUE(kSseRetryPreamble == "retry: 3000\n\n");
 }
 
 }  // namespace
@@ -531,8 +487,5 @@ void run_state_tests() {
   RUN_TEST(test_sys_ota_tokens);
   RUN_TEST(test_extreme_values_fit_one_sse_frame);
   RUN_TEST(test_buffer_too_small_gives_nullopt);
-  RUN_TEST(test_cmd_events);
   RUN_TEST(test_hvac_env_state_events);
-  RUN_TEST(test_open_stream_sends_the_state_first);
-  RUN_TEST(test_sse_retry_preamble);
 }

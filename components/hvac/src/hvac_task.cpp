@@ -4,11 +4,11 @@
 
 #include "e4m/board.hpp"
 #include "e4m/bus.hpp"
-#include "e4m/events.hpp"
+#include "e4m/product_events.hpp"
 #include "e4m/hvac/hvac.hpp"
 #include "e4m/hvac/start.hpp"
 #include "e4m/hvac/wait.hpp"
-#include "e4m/rtos.hpp"
+#include "e4m/product_rtos.hpp"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -157,7 +157,7 @@ void on_sys(void*, int32_t id, const void* data, size_t size) {
   ConfigChanged c;
   if (!data || size != sizeof c) return;
   std::memcpy(&c, data, sizeof c);
-  if (c.group != ConfigGroup::Unit) return;
+  if (c.group != kUnitGroup) return;
   g.config_dirty.store(true);
   wake();
 }
@@ -322,7 +322,7 @@ bool start(const Deps& deps) {
     ESP_LOGE(kTag, "queue or uart setup failed");
     return false;
   }
-  if (!bus::subscribe(bus::Base::Cmd, on_cmd, nullptr) ||
+  if (!bus::subscribe(bus::base_of<CmdEvent>(), on_cmd, nullptr) ||
       !bus::subscribe(bus::Base::Sys, on_sys, nullptr)) {
     ESP_LOGE(kTag, "bus subscribe failed");
     return false;

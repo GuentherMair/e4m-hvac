@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <optional>
 
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 
 // Ventilation / humidifier demand from the indoor readings (sensors.md).
 namespace e4m::sensors {

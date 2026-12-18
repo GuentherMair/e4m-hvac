@@ -1,7 +1,8 @@
 # Target design: event catalogue
 
-All inter-component communication. Defined once in `components/app_events`
-(`e4m/events.hpp`). Payloads are POD, <= 96 bytes, trivially copyable
+All inter-component communication. The events every firmware has are defined in
+`e4x-modules/components/app_events` (`e4m/events.hpp`), those of this one in
+`components/product` (`e4m/product_events.hpp`). Payloads are POD, <= 96 bytes, trivially copyable
 (`esp_event` copies them). Larger data travels via snapshots or `logbus`.
 
 Naming: base `E4M_<DOMAIN>_EVENT`, id `<DOMAIN>_<WHAT>`.
@@ -88,7 +89,7 @@ Naming: base `E4M_<DOMAIN>_EVENT`, id `<DOMAIN>_<WHAT>`.
 
 ## Latest-value events
 Four ids only carry "the current value": `HVAC_SETTINGS`, `HVAC_STATUS`,
-`SENSOR_READING` and `NET_RSSI` (`components/app_events/include/e4m/bus_latest.hpp`).
+`SENSOR_READING` and `NET_RSSI` (`components/product/include/e4m/product_latest.hpp`).
 The bus keeps one slot per id.
 - `bus::post` writes the value into the slot. It queues a notification without
   payload only if none is pending, so the queue holds at most one per id and

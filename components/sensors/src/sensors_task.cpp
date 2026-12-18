@@ -5,8 +5,8 @@
 
 #include "e4m/board.hpp"
 #include "e4m/bus.hpp"
-#include "e4m/events.hpp"
-#include "e4m/rtos.hpp"
+#include "e4m/product_events.hpp"
+#include "e4m/product_rtos.hpp"
 #include "e4m/sensors/bme688.hpp"
 #include "e4m/sensors/config.hpp"
 #include "e4m/sensors/env4.hpp"
@@ -124,7 +124,7 @@ void on_sys(void*, int32_t id, const void* data, size_t size) {
       if (!data || size != sizeof c) return;
       std::memcpy(&c, data, sizeof c);
       // The time zone lives in the net group; the season follows it.
-      if (c.group == ConfigGroup::Env || c.group == ConfigGroup::Net) {
+      if (c.group == kEnvGroup || c.group == ConfigGroup::Net) {
         notify(kNotifyConfig);
       }
       break;
@@ -222,7 +222,7 @@ bool start(const Deps& deps) {
   g.deps = deps;
   if (!g.i2c.open()) return false;
   if (!bus::subscribe(bus::Base::Sys, on_sys, nullptr) ||
-      !bus::subscribe(bus::Base::Cmd, on_cmd, nullptr)) {
+      !bus::subscribe(bus::base_of<CmdEvent>(), on_cmd, nullptr)) {
     ESP_LOGE(kTag, "bus subscribe failed");
     return false;
   }

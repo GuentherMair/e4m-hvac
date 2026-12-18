@@ -3,7 +3,7 @@
 #include <cstring>
 #include <string>
 
-#include "e4m/events.hpp"
+#include "e4m/product_events.hpp"
 #include "e4m/mqtt_bridge/bridge.hpp"
 #include "e4m/tokens.hpp"
 #include "mqtt_rig.hpp"

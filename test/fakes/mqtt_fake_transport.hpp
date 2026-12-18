@@ -110,7 +110,8 @@ class MqttFakeTransport final : public mqtt_bridge::ITransport {
   }
 };
 
-class MqttFakeSink final : public mqtt_bridge::ICommandSink {
+class MqttFakeSink final : public mqtt_bridge::ICommandSink,
+                           public mqtt_link::ICoreSink {
  public:
   void submit_hvac(const HvacSetCmd& c) override { hvac.push_back(c); }
   void submit_remote_temp(const RemoteTempCmd& c) override {

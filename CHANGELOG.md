@@ -4,6 +4,27 @@ Notable changes to the e4m-hvac firmware (called esp4mitsubishi up to 1.0.1),
 newest first. Each version matches its git tag (`v1.1.1`) and `PROJECT_VER` in
 `CMakeLists.txt`.
 
+## 1.2.0 – 2026-12-18
+
+**Build change:** the generic components, the web core and most tools now come
+from the repository `e4x-modules`, a git submodule shared with the other
+firmwares. After a pull run `git submodule update --init` once.
+
+- MQTT over TLS (Setup → MQTT → TLS). The broker's certificate is always
+  checked, name included: against the CA certificate pasted or uploaded on the
+  same page, or against the public certification authorities. Off by default,
+  existing settings stay as they are. The port follows the switch between 1883
+  and 8883 as long as it is one of the two.
+- REST: `tls` in `/api/config/mqtt`, new `/api/config/mqtt/ca`.
+- **Set the sensor publish interval again** if you had changed it: it moved
+  from the MQTT to the Sensor page, where it is called "MQTT update interval",
+  and the old value is not taken over. After the update it is 30 s. In REST,
+  `mqtt.env_interval_s` is now `env.interval_s`.
+- **Downgrade:** once the MQTT or Sensor settings have been saved with this
+  version, 1.1.1 cannot read them and shows its defaults for that group.
+- MQTT topics, payloads and Home Assistant entities are unchanged.
+- The upload refuses images built for another chip than the ESP32-S3.
+
 ## 1.1.1 – 2026-12-10
 
 **Behaviour change:** the clock is now 24-hour in every language. Before, it

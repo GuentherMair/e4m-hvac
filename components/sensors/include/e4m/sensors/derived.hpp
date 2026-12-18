@@ -1,7 +1,7 @@
 #pragma once
 
 #include "e4m/sensors/demand.hpp"
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 #include "e4m/units/local_time.hpp"
 
 namespace e4m::sensors {

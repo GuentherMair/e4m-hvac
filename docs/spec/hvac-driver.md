@@ -90,7 +90,7 @@ IDLE -> CONNECTING -> CONNECTED
 6. Result is emitted exactly once per `cmd_id`.
 
 ## Remote temperature (`CMD_REMOTE_TEMP`)
-- Accepted range 10..41 C (`kRemoteTempMinC/MaxC` in `types.hpp`). A value
+- Accepted range 10..41 C (`kRemoteTempMinC/MaxC` in `product_events.hpp`). A value
   outside it, or NaN, is **rejected, never clamped** (legacy had no range
   check, H-31): a failed sensor reporting -127 must not make the unit heat.
 - REST and MQTT answer `range`. The driver refuses such a value too (defence in

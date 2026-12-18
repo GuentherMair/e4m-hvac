@@ -5,10 +5,12 @@
 #include <optional>
 #include <string_view>
 
-#include "e4m/mqtt_bridge/engine_config.hpp"
-#include "e4m/types.hpp"
+#include "e4m/mqtt_link/config.hpp"
+#include "e4m/product_events.hpp"
 
 namespace e4m::mqtt_bridge {
+
+using namespace mqtt_link;  // topics, discovery engine, transport, client
 
 // Product part. The glue fills it from the mqtt, unit and env settings.
 // It carries no credentials by design.

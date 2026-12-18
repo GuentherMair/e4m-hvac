@@ -1,6 +1,6 @@
 # Target design: security
 
-Baseline for a LAN-only appliance. No TLS in v1. Every legacy defect in
+Baseline for a LAN-only appliance. MQTT optionally uses TLS, HTTP does not. Every legacy defect in
 `docs/issues.md` with security category gets a regression test or an explicit
 "N/A by design" note in `docs/spec/testing.md`.
 
@@ -8,7 +8,7 @@ Baseline for a LAN-only appliance. No TLS in v1. Every legacy defect in
 In scope: other devices on the same LAN/Wi-Fi, drive-by access to the setup AP,
 malicious web pages the owner visits (CSRF), malformed MQTT/REST input,
 malicious or corrupt firmware uploads.
-Out of scope: network sniffing (no TLS), physical attackers (button + USB are
+Out of scope: network sniffing of HTTP (no TLS), physical attackers (button + USB are
 full authority), compromised MQTT broker.
 
 ## Authentication
@@ -144,8 +144,9 @@ httpd task: see `rest-api.md` "Time limits".
 - mDNS advertises hostname and `_http._tcp` only (no model/serial details).
 
 ## Accepted residual risks
-- **No TLS** for HTTP or MQTT: passwords, session cookie and setup form travel
-  in clear text.
+- **No TLS for HTTP**: passwords, session cookie and setup form travel in clear
+  text. The MQTT password does too unless `mqtt.tls` is on; with it on, an
+  unverifiable broker is refused, there is no switch to skip the check.
 - **Open state read** (`net.public_state`, off by default): while on, anyone
   who can reach the unit on the LAN reads the whole `/api/state` document:
   heat pump state and setpoint, sensor values, IP address, signal strength,

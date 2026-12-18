@@ -44,10 +44,10 @@ CONFIG_MDNS_MAX_SERVICES=4
 # esp-mqtt: poll fast enough to drain the discovery burst, small footprint
 CONFIG_MQTT_USE_CUSTOM_CONFIG=y
 CONFIG_MQTT_POLL_READ_TIMEOUT_MS=50
-CONFIG_MQTT_TRANSPORT_SSL=n
+CONFIG_MQTT_TRANSPORT_SSL=y
 CONFIG_MQTT_TRANSPORT_WEBSOCKET=n
 
-# HTTPS for the outdoor REST source (the only TLS user): record buffers are
+# HTTPS for the outdoor REST source and MQTT over TLS: record buffers are
 # taken per handshake and the config data and CA certificates are freed
 # after it.
 CONFIG_MBEDTLS_DYNAMIC_BUFFER=y

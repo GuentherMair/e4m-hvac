@@ -8,10 +8,10 @@
 #include "e4m/cn105/decoder.hpp"
 #include "e4m/cn105/frame.hpp"
 #include "e4m/cn105/reply.hpp"
-#include "e4m/events.hpp"
+#include "e4m/product_events.hpp"
 #include "e4m/hvac/ports.hpp"
 #include "e4m/hvac/timing.hpp"
-#include "e4m/types.hpp"
+#include "e4m/product_events.hpp"
 
 namespace e4m::hvac {
 

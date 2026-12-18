@@ -4,12 +4,12 @@
 
 #include "e4m/board.hpp"
 #include "e4m/bus.hpp"
-#include "e4m/events.hpp"
+#include "e4m/product_events.hpp"
 #include "e4m/outdoor/lifecycle.hpp"
 #include "e4m/outdoor/poll.hpp"
 #include "e4m/outdoor/start.hpp"
 #include "e4m/outdoor/temperature.hpp"
-#include "e4m/rtos.hpp"
+#include "e4m/product_rtos.hpp"
 #include "e4m/units/local_time.hpp"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
@@ -75,7 +75,7 @@ void on_sys(void*, int32_t id, const void* data, size_t size) {
   if (!data || size != sizeof c) return;
   std::memcpy(&c, data, sizeof c);
   // The unit is in the unit group, everything else in env.
-  if (c.group != ConfigGroup::Env && c.group != ConfigGroup::Unit) return;
+  if (c.group != kEnvGroup && c.group != kUnitGroup) return;
   // Token first: a task about to exit finds it and stays.
   xSemaphoreGive(g.wake);
   if (g.life.want_task()) spawn_task();

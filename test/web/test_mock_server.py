@@ -6,13 +6,17 @@ import queue
 import pathlib
 import re
 import socket
+import sys
 import threading
 import time
 import unittest
 
-from webtest_common import build_web, tmp_dir  # also puts tools/ on sys.path
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[2] / d)
+                for d in ("e4x-modules/test/web", "tools")]
 
-import mock_server
+from webtest_common import build_web, tmp_dir  # noqa: E402
+
+import mock_server  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 PW = "correct horse"
@@ -494,10 +498,26 @@ class Config(Base):
         self.assertEqual((js["host"], js["port"], js["user"]), ("broker.lan", 8883, ""))
         self.assertEqual(c.call("GET", "/api/config/mqtt")[1], js)
 
+    def test_tls_and_the_ca_certificate(self):
+        c, dev = self.authed()
+        self.assertFalse(c.call("GET", "/api/config/mqtt")[1]["tls"])
+        self.assertTrue(self.put(c, "mqtt", {"tls": True})[1]["tls"])
+        self.assertEqual(self.put(c, "mqtt", {"tls": 1})[1]["field"], "tls")
+        empty = {"set": False, "bytes": 0, "public": True}
+        self.assertEqual(c.call("GET", "/api/config/mqtt/ca")[1], empty)
+        pem = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+        s, js, _, _ = self.put(c, "mqtt/ca", {"pem": pem})
+        self.assertEqual((s, js), (200, {"set": True, "bytes": len(pem), "public": True}))
+        for bad, code in (("x", "format"), (pem + "x", "format"), ("x" * 3584, "length"), (5, "invalid")):
+            s, js, _, _ = self.put(c, "mqtt/ca", {"pem": bad})
+            self.assertEqual((s, js["error"], js["field"]), (400, code, "pem"))
+        self.assertEqual(dev.ca, pem)
+        self.assertEqual(self.put(c, "mqtt/ca", {"pem": ""})[1], empty)
+
     def test_boundaries(self):
         c, _ = self.authed()
         cases = [
-            ("mqtt", "port", [1, 65535], [0, 65536]), ("mqtt", "env_interval_s", [10, 300], [9, 301]),
+            ("mqtt", "port", [1, 65535], [0, 65536]), ("env", "interval_s", [10, 300], [9, 301]),
             ("unit", "min_c", [16, 31], [15, 32]), ("unit", "remote_temp_timeout_s", [30, 3600], [29, 3601]),
             ("env", "altitude_m", [-500, 5000], [-501, 5001]), ("env", "temp_offset_c", [-10, 10, 0.1], [-10.1, 10.1]),
         ]
@@ -1304,7 +1324,7 @@ class Static(Base):
             self.assertEqual(reply.getheader("X-Content-Type-Options"), "nosniff")
 
     def test_csp_is_the_one_the_firmware_sends(self):
-        header = (REPO / "components/api/include/e4m/api/http_glue.hpp").read_text(encoding="utf-8")
+        header = (REPO / "e4x-modules/components/api/include/e4m/api/http_glue.hpp").read_text(encoding="utf-8")
         m = re.search(r"kContentSecurityPolicy =\s*((?:\s*\"[^\"]*\")+);", header)
         self.assertIsNotNone(m)
         self.assertEqual("".join(re.findall(r'"([^"]*)"', m.group(1))), mock_server.CSP)
