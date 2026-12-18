@@ -21,7 +21,7 @@
 | Control | big setpoint with +/-, power toggle, mode icon row (auto, dry, cool, fan, heat), fan speed, vane, wide vane, room temperature, env readings (if sensor present), link status dots (HVAC, MQTT, Wi-Fi RSSI), sign out, setup |
 | Setup (menu) | Wi-Fi, MQTT, Unit, Device, Maintenance |
 | Wi-Fi | scan list, password |
-| MQTT | host, port, user, password, base topic, name, discovery on/off, TLS, CA certificate (only with TLS on) |
+| MQTT | host, port, TLS, CA certificate (only with TLS on), user, password, base topic, name, discovery on/off |
 | Unit | C/F display, min/max setpoint, heat supported, LED on/off |
 | Device | hostname, time server, time zone, 12h/24h time format, admin password change |
 | Maintenance | firmware upload with progress, reboot, factory reset, live log console, debug toggles (MQTT log, MQTT packets) |
