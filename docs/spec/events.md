@@ -74,7 +74,7 @@ Naming: base `E4M_<DOMAIN>_EVENT`, id `<DOMAIN>_<WHAT>`.
 - The bus counts drops and never logs on the post path; `main` reports them
   at most once a second and in the health log, together with `queue_peak`,
   `payload_peak_bytes` and `coalesced`. The app event queue holds 16 events
-  (sizing rule in `toolchain.md` "Event bus sizing"), the subscriber table 32
+  (sizing rule in `toolchain.md` "Event bus sizing"), the subscriber table 40
   slots (>= 4 stay free, `tools/check.sh`).
 - **Latest-value events** (below) are state, not a stream: handlers must not
   count them.

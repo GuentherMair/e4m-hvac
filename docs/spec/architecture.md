@@ -109,7 +109,7 @@ glue may depend on its own `core` plus `settings`/`app_events`. No cycles.
   (`nvs_flash_deinit`, `nvs_flash_erase`, `nvs_flash_init`); only a success
   reboots. If all fail the device keeps running, posts
   `SYS_FACTORY_RESET_FAILED` (LED: latched Error) and accepts a new request.
-- Constants: bus queue 16, subscriber slots 32 (>= 4 free, `check.sh` guard
+- Constants: bus queue 16, subscriber slots 40 (>= 4 free, `check.sh` guard
   counting `bus::subscribe(` sites), critical post wait 100 ms, safe mode
   after 3 failed boots, stable window 30 s, reboot minimum delay 500 ms.
 
@@ -132,7 +132,7 @@ only and not translated.
 | Free internal heap 60 s after boot, Wi-Fi + MQTT + 1 SSE client | >= 150 KB (AP-only, no clients, measured: 166 KB, `toolchain.md`) |
 | Largest free block | >= 60 KB |
 | Min-ever free heap under load (MQTT + 3 SSE clients + REST every 2 s), measured on the board | >= 125 KB (measured 129.6 KB; idle 154 KB; largest block 98-114 KB) |
-| Bus subscriber slots free at boot | >= 4 of 32 (worst case = pending-verify image) |
+| Bus subscriber slots free at boot | >= 4 of 40 (worst case = pending-verify image) |
 | Event handler latency | < 1 ms (assert in debug builds) |
 
 The heap rows were measured before the outdoor REST source existed. Without

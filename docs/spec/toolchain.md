@@ -156,7 +156,7 @@ Applied after the first board measurements (below), NOT yet measured on the boar
 | `ESP_SYSTEM_EVENT_TASK_STACK_SIZE` | 2304 | 3072 | 1520 B never used |
 | `LWIP_TCPIP_TASK_STACK_SIZE` (tiT) | 3072 | 4096 | 1240 B never used |
 | `ESP_TIMER_TASK_STACK_SIZE` | 3584 | 4096 | runs reboot, NVS erase, mark-valid |
-App event queue 32 -> 64 (`e4m/rtos.hpp`), subscriber slots 24 -> 32. Expected net
+App event queue 32 -> 64 (`e4m/rtos.hpp`), subscriber slots 24 -> 32 (now 40). Expected net
 effect: about +6 KB for the RX buffers, -4.5 KB for the stacks; the 150 KB budget at 60 s with
 MQTT and one SSE client still needs the measurement (the reviewers estimated 128 KB before).
 Ideas if it stays short: AMPDU RX off, `RX_BA_WIN`/static RX 4, smaller lwIP windows.
